@@ -92,6 +92,14 @@ export const auditEvents = pgTable("audit_events", {
   metadata: jsonb("metadata").$type<Record<string, unknown>>(), createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("audit_events_subject_idx").on(t.subjectType, t.subjectId), index("audit_events_created_at_idx").on(t.createdAt)]);
 
+export const ondasLaunchGrants = pgTable("ondas_launch_grants", {
+  id: uuid("id").defaultRandom().primaryKey(), codeHash: char("code_hash", { length: 64 }).notNull(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  skuId: uuid("sku_id").notNull().references(() => skus.id, { onDelete: "restrict" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(), consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("ondas_launch_grants_code_hash_uidx").on(t.codeHash), index("ondas_launch_grants_expires_at_idx").on(t.expiresAt), index("ondas_launch_grants_user_created_idx").on(t.userId, t.createdAt)]);
+
 // Reserved for real future learning/game state. No fictional progress is seeded.
 export const activityProgress = pgTable("activity_progress", {
   id: uuid("id").defaultRandom().primaryKey(), userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),

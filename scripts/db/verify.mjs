@@ -2,7 +2,7 @@ import { createPool } from "./connection.mjs";
 
 const expected = new Map([["ONDAS-BASE", 500], ["SUDOKU-200", 200], ["MUSIC-L01-PT", 100], ["MUSIC-L01-EN", 100]]);
 const expectedTables = [
-  "account", "activity_progress", "audit_events", "license_events", "licenses",
+  "account", "activity_progress", "audit_events", "license_events", "licenses", "ondas_launch_grants",
   "order_items", "orders", "payment_events", "payments", "product_editions",
   "products", "session", "skus", "user", "verification",
 ];
@@ -47,7 +47,7 @@ try {
     throw new Error("Database verification failed: unexpected licenses or payments exist.");
   }
 
-  console.log("Database verification passed (15 tables, 4 SKUs, 0 licenses, 0 payments).");
+  console.log("Database verification passed (16 tables, 4 SKUs, 0 licenses, 0 payments).");
 } finally {
   await pool.end();
 }
