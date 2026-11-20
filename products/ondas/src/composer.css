@@ -1,0 +1,23 @@
+.song-blocks,.track-strip,.composition-help{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-top:16px;padding:14px;border:1px solid #34453f;border-radius:9px;background:#15211f}
+.song-block-list,.track-tabs,.song-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.song-block-list,.track-tabs{flex:1 1 420px}
+.song-blocks input,.track-strip input[type=text]{min-width:120px;max-width:210px;background:#101b1e;border:1px solid #44534d;color:#e7eeeb;padding:9px;border-radius:6px}
+.song-blocks button,.track-strip button,.composition-help button{padding:8px 11px;min-height:38px}
+.track-strip button[aria-pressed=true]{background:#7fac8d;color:#102019;border-color:#b5efc6}
+.track-strip label:has(input[type=range]){min-width:135px}
+.composition-help{background:#192622}
+.composition-help .loop-option{align-self:center}
+.chord-insert{flex:1 1 100%;display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:4px 0 0;padding:12px;border:1px solid #587064;border-radius:8px;background:#101c19}
+.chord-insert legend{padding:0 7px;color:#b5efc6;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.chord-insert select{max-width:230px}
+.chord-timing{align-self:center;min-width:150px;color:#d9e7df;font-size:12px;line-height:1.5}
+.chord-help{flex:1 1 100%;margin:0;color:#9fb1a8;font-size:12px}
+.roll-lane.in-scale{box-shadow:inset 0 0 0 999px #b5efc609}
+.roll-lane.out-scale{box-shadow:inset 0 0 0 999px #090f0c36}
+.roll-selection{position:absolute;z-index:3;border:1px solid #d8ffe6;background:#82d5a52b;box-shadow:inset 0 0 0 1px #152d20;pointer-events:none}.roll-selection.drawing{border-style:dashed;background:#b5efc619}
+.piano-roll.clip-drop-target{outline:3px solid #b5efc6;outline-offset:4px;box-shadow:0 0 24px #70c89655}
+.audio-clip.dragging{opacity:.38}.audio-clip-drag-ghost{position:fixed;left:0;top:0;z-index:10000;max-width:280px;padding:10px 13px;border:1px solid #a1ddbb;border-radius:6px;background:linear-gradient(135deg,#8acaa7,#4d8974);color:#10261b;font-size:11px;font-weight:700;box-shadow:0 8px 24px #0008;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.audio-clip-drag-ghost.over-roll{background:#c4f5d2;box-shadow:0 0 0 3px #e2ffeb,0 8px 24px #0008}.dragging-arranger-clip,.dragging-arranger-clip *{cursor:grabbing!important}
+.clip-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.clip-actions button{font-size:11px;padding:7px 10px;min-height:34px}.audio-clip.selected{outline:2px solid #effff4;outline-offset:2px;z-index:3;box-shadow:0 0 14px #a1ddbb99}.audio-clip .clip-resize-handle{position:absolute;z-index:5;right:0;top:0;bottom:0;width:12px;border-left:1px solid #285d48;background:#d5f4df44;cursor:ew-resize;touch-action:none}.audio-clip .clip-resize-handle:after{content:'';position:absolute;top:18px;bottom:18px;left:5px;border-left:2px solid #183c2f}
+.roll-articulation{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:12px;padding:10px 12px;border:1px solid #40564b;border-radius:8px;background:#17251f}.roll-articulation>span{display:flex;flex-direction:column;gap:3px;color:#dce8df;font-size:11px}.roll-articulation small{color:#91a09f;font-size:9px}.roll-articulation label{min-width:150px}@media(max-width:600px){.roll-articulation{align-items:stretch;flex-direction:column}.roll-articulation label{width:100%}.roll-articulation select{width:100%}}
+.guitar-gesture{flex-wrap:wrap}.guitar-gesture label{display:flex;align-items:center;gap:7px;min-width:auto}.guitar-gesture input[type=number]{width:78px}
+@media(max-width:740px){.song-blocks,.track-strip,.composition-help{padding:10px;gap:8px;align-items:stretch}.song-block-list,.track-tabs{flex-basis:100%;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px}.song-block-list button,.track-tabs button{white-space:nowrap}.song-actions{width:100%}.song-blocks>label,.track-strip>label,.composition-help>label,.chord-insert>label{flex:1 1 130px}.song-blocks input,.track-strip input[type=text]{width:100%;max-width:none}.track-strip>button{flex:1}.composition-help button{flex:1 1 145px}.chord-insert{align-items:stretch}.chord-insert select{max-width:none}.roll-heading{flex-wrap:wrap}}

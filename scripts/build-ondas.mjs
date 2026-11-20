@@ -1,0 +1,12 @@
+import { rm } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+const product = fileURLToPath(new URL("../products/ondas/", import.meta.url));
+const output = fileURLToPath(new URL("../protected/ondas/", import.meta.url));
+await rm(output, { recursive: true, force: true });
+const typecheck = spawnSync(process.execPath, [fileURLToPath(new URL("../node_modules/typescript-ondas/bin/tsc", import.meta.url)), "-b", fileURLToPath(new URL("../products/ondas/tsconfig.json", import.meta.url))], { stdio: "inherit" });
+if (typecheck.error) throw typecheck.error;
+if (typecheck.status) process.exit(typecheck.status);
+const result = spawnSync(process.execPath, [fileURLToPath(new URL("../node_modules/vite/bin/vite.js", import.meta.url)), "build", "--outDir", output, "--emptyOutDir"], { cwd: product, stdio: "inherit", env: { ...process.env, ONDAS_INTEGRATED: "true" } });
+if (result.error) throw result.error;
+process.exit(result.status ?? 1);
