@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
@@ -85,6 +86,7 @@ export function AuthPage({ mode, googleEnabled, emailDeliveryEnabled }: {
   googleEnabled: boolean;
   emailDeliveryEnabled: boolean;
 }) {
+  const router = useRouter();
   const [locale, setLocale] = useState<Locale>("pt");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -107,7 +109,8 @@ export function AuthPage({ mode, googleEnabled, emailDeliveryEnabled }: {
       if (mode === "login") {
         const result = await authClient.signIn.email({ email, password, callbackURL: "/account" });
         if (result.error) throw result.error;
-        window.location.assign("/account");
+        router.push("/account");
+        router.refresh();
       } else if (mode === "register") {
         if (password !== confirmation) throw new Error(t.mismatch);
         const result = await authClient.signUp.email({ name: String(data.get("name") ?? "").trim(), email, password, callbackURL: "/verify-email?verified=1" });

@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 
 type SessionItem = { token: string; userAgent?: string | null; ipAddress?: string | null; createdAt: Date | string; expiresAt: Date | string };
 type AccountItem = { id: string; providerId: string };
 
-export function AccountPanel({ name, email, googleEnabled }: { name: string; email: string; googleEnabled: boolean }) {
+export function AccountPanel({ name, email, googleEnabled, libraryCounts }: { name: string; email: string; googleEnabled: boolean; libraryCounts: { play: number; create: number; learn: number } }) {
+  const router = useRouter();
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [accounts, setAccounts] = useState<AccountItem[]>([]);
   const [message, setMessage] = useState("");
@@ -18,7 +20,15 @@ export function AccountPanel({ name, email, googleEnabled }: { name: string; ema
     if (accountResult.data) setAccounts(accountResult.data as AccountItem[]);
   }
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([authClient.listSessions(), authClient.listAccounts()]).then(([sessionResult, accountResult]) => {
+      if (cancelled) return;
+      if (sessionResult.data) setSessions(sessionResult.data as SessionItem[]);
+      if (accountResult.data) setAccounts(accountResult.data as AccountItem[]);
+    });
+    return () => { cancelled = true; };
+  }, []);
   const hasGoogle = accounts.some((item) => item.providerId === "google");
   const hasPassword = accounts.some((item) => item.providerId === "credential");
 
@@ -30,7 +40,8 @@ export function AccountPanel({ name, email, googleEnabled }: { name: string; ema
 
   async function signOut() {
     await authClient.signOut();
-    window.location.assign("/");
+    router.push("/");
+    router.refresh();
   }
 
   function linkGoogle() {
@@ -46,7 +57,7 @@ export function AccountPanel({ name, email, googleEnabled }: { name: string; ema
         <div className="provider-row"><b>Email e palavra-passe</b>{hasPassword ? <span>Ativo</span> : <Link className="secondary" href={`/forgot-password?email=${encodeURIComponent(email)}`}>Adicionar com ligação segura</Link>}</div>
       </section>
       <section className="account-card sessions-card"><span className="eyebrow">Segurança</span><h2>Sessões ativas</h2>{sessions.length === 0 ? <p>A carregar sessões…</p> : <div className="session-list">{sessions.map((item, index) => <div className="session-row" key={item.token}><div><b>{index === 0 ? "Sessão atual ou recente" : "Outro dispositivo"}</b><small>{item.userAgent || "Navegador não identificado"}{item.ipAddress ? ` · ${item.ipAddress}` : ""}</small><small>Expira em {new Date(item.expiresAt).toLocaleDateString("pt-PT")}</small></div><button onClick={() => revoke(item.token)}>Terminar</button></div>)}</div>}{message && <p className="auth-message" role="status">{message}</p>}</section>
-      <section className="account-card library-placeholder"><span className="eyebrow">Biblioteca</span><h2>A tua biblioteca pessoal</h2><p>A estrutura da conta está pronta. Os produtos comprados e os direitos de acesso serão ligados aqui numa fase comercial posterior.</p><span>Sem conteúdo pago exposto</span></section>
+      <section className="account-card library-placeholder"><span className="eyebrow">O meu espaço</span><h2>A tua biblioteca pessoal</h2><p>Os números abaixo são calculados apenas a partir de licenças ativas da tua conta.</p><div className="space-grid"><div><b>PLAY</b><span>{libraryCounts.play}</span><small>Sudoku e futuros jogos</small></div><div><b>CREATE</b><span>{libraryCounts.create}</span><small>Ondas e ferramentas criativas</small></div><div><b>LEARN</b><span>{libraryCounts.learn}</span><small>Teoria Musical e educação</small></div><div><b>REPEAT</b><span>—</span><small>Sem progresso fictício</small></div></div><Link className="primary" href="/library">Abrir biblioteca</Link></section>
     </div>
   </section></main>;
 }
