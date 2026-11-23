@@ -1,0 +1,12 @@
+import { readFile, stat } from "node:fs/promises";
+import { extname, resolve, sep } from "node:path";
+import { headers } from "next/headers";
+import { NextResponse } from "next/server";
+import { getAuth } from "@/lib/auth";
+import { hasLicense } from "@/src/services/licenses";
+export const dynamic = "force-dynamic";
+const root = resolve(process.cwd(), "protected", "ondas");
+const types: Record<string,string>={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".json":"application/json",".webmanifest":"application/manifest+json",".woff2":"font/woff2"};
+export async function GET(_:Request,context:{params:Promise<{asset:string[]}>}){const session=await getAuth().api.getSession({headers:await headers()});if(!session)return reply("Authentication required.",401,"text/plain; charset=utf-8");if(!await hasLicense(session.user.id,"ONDAS-BASE"))return reply("Active ONDAS-BASE licence required.",403,"text/plain; charset=utf-8");const parts=(await context.params).asset;if(parts.length===1&&parts[0]==="_session")return NextResponse.json({active:true},{headers:safe("application/json")});if(!parts.length||parts.some(part=>!part||part==="."||part===".."||part.includes("\\")||part.includes("\0")))return reply("Invalid asset path.",400,"text/plain; charset=utf-8");const filename=resolve(root,...parts);if(!filename.startsWith(root+sep)||extname(filename)===".map")return reply("Not found.",404,"text/plain; charset=utf-8");try{if(!(await stat(filename)).isFile())return reply("Not found.",404,"text/plain; charset=utf-8");const type=types[extname(filename).toLowerCase()];if(!type)return reply("Unsupported asset type.",415,"text/plain; charset=utf-8");return new NextResponse(await readFile(filename),{headers:safe(type)})}catch(error){if((error as NodeJS.ErrnoException).code==="ENOENT")return reply("Not found.",404,"text/plain; charset=utf-8");throw error}}
+function safe(type:string){return{"Content-Type":type,"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"}}
+function reply(body:string,status:number,type:string){return new NextResponse(body,{status,headers:safe(type)})}

@@ -1,0 +1,11 @@
+import ReactDOM from 'react-dom/client';
+import App from './App';
+import './styles.css';
+import './sampled.css';
+import './guitar.css';
+import './bass.css';
+import './bass-details.css';
+import './composer.css';
+import {ProjectTransfer} from './components/ProjectTransfer';
+ReactDOM.createRoot(document.getElementById('root')!).render(<><App/><ProjectTransfer/></>);
+if(import.meta.env?.PROD)window.setInterval(()=>{void fetch('/api/protected/ondas/_session',{credentials:'same-origin',cache:'no-store'}).then(response=>{if(response.status===401||response.status===403)window.top?.location.replace('/library?access=revoked')}).catch(()=>{})},60_000);

@@ -44,7 +44,7 @@ function LibrarySection({ category, items, locale }: { category: LibraryCategory
 }
 
 function hrefFor(skuCode: string): string {
-  if (skuCode === "ONDAS-BASE") return "/library/ondas";
+  if (skuCode === "ONDAS-BASE") return "/create/ondas";
   if (skuCode === "SUDOKU-200") return "/library/sudoku";
   return `/library/music-theory?sku=${encodeURIComponent(skuCode)}`;
 }

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.tsbuildinfo
+
+.npm-cache/
+*.log
+production-test-results/
+dist-test/
+tablet-test-results/
+platform-playwright-report/
+platform-test-results/
