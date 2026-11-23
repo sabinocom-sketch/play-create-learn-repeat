@@ -9,3 +9,5 @@ playwright-report/
 production-test-results/
 dist-test/
 tablet-test-results/
+platform-playwright-report/
+platform-test-results/

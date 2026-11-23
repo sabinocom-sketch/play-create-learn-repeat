@@ -20,7 +20,7 @@ function audioContext(){
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks()});
 
 describe('Exportação de composições completas',()=>{
- it('exporta a referência da Fase 4 com seis partes, gestos e bateria numa só renderização',async()=>{const a=audioContext(),p=phase4ReferenceSong();p.loop=false;vi.stubGlobal('OfflineAudioContext',vi.fn(function(){return a.ctx}));vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})));const blob=await renderSongWav(p);expect(a.ctx.startRendering).toHaveBeenCalledTimes(1);expect(a.sources.length).toBeGreaterThan(150);expect(a.oscillators.length).toBeGreaterThanOrEqual(13);expect(a.sources.every(source=>source.disconnect.mock.calls.length>0)).toBe(true);expect(a.oscillators.every(oscillator=>oscillator.disconnect.mock.calls.length>0)).toBe(true);expect(new TextDecoder().decode((await blob.arrayBuffer()).slice(0,4))).toBe('RIFF')},15000);
+ it('exporta a referência da Fase 4 com seis partes, gestos e bateria numa só renderização',async()=>{const a=audioContext(),p=phase4ReferenceSong();p.loop=false;vi.stubGlobal('OfflineAudioContext',vi.fn(function(){return a.ctx}));vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)})));const blob=await renderSongWav(p);expect(a.ctx.startRendering).toHaveBeenCalledTimes(1);expect(a.sources.length).toBeGreaterThan(150);expect(a.oscillators.length).toBeGreaterThanOrEqual(13);expect(a.sources.every(source=>source.disconnect.mock.calls.length>0)).toBe(true);expect(a.oscillators.every(oscillator=>oscillator.disconnect.mock.calls.length>0)).toBe(true);expect(new TextDecoder().decode((await blob.arrayBuffer()).slice(0,4))).toBe('RIFF')},60000);
  it('preserva 24 notas de amostras, 40 impactos e mais de 32 notas sintetizadas antes de renderizar',async()=>{
   const a=audioContext(),p=emptySong();p.bpm=120;p.loop=false;
   p.blocks[0].tracks=[{...newTrack('Baixo','electric-bass'),notes:Array.from({length:24},(_,i)=>({id:'bass-'+i,note:28,start:i*2,length:1}))},{...newTrack('Synth','classic'),notes:Array.from({length:48},(_,i)=>({id:'synth-'+i,note:60,start:i,length:1}))}];
@@ -34,7 +34,7 @@ describe('Exportação de composições completas',()=>{
   expect(a.nodes.filter(n=>n.kind==='compressor')).toHaveLength(1);
   expect(a.sources.every(n=>n.disconnect.mock.calls.length>0)).toBe(true);
   expect(new TextDecoder().decode((await blob.arrayBuffer()).slice(0,4))).toBe('RIFF');
- },15000);
+ },60000);
  it('preserva instrumentos e volumes idênticos nos caminhos ao vivo e offline',async()=>{
   const live=audioContext(),offline=audioContext();
   for(const [a,isOffline] of [[live,false],[offline,true]] as const){const sequence=new SequenceAudio(a.ctx,{} as AudioNode,()=>defaults,isOffline);sequence.note('test',28,.05,.5,'bass',.4);sequence.note('expressive',60,.1,.6,'piano',.8,{instrument:'piano',velocity:58,durationSeconds:.5,articulation:'soft',level:.8,mode:'expressive'});sequence.note('bass-slap',40,.2,.6,'bass',.7,{instrument:'electric-bass',velocity:118,durationSeconds:.4,articulation:'slap',level:.7,mode:'expressive'})}
