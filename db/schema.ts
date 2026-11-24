@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, char, check, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, char, check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -34,6 +34,7 @@ export const verification = pgTable("verification", {
 export const productType = pgEnum("product_type", ["application", "game", "lesson"]);
 export const orderStatus = pgEnum("order_status", ["draft", "pending_payment", "paid", "failed", "cancelled", "refunded", "partially_refunded"]);
 export const paymentStatus = pgEnum("payment_status", ["pending", "processing", "succeeded", "failed", "cancelled", "refunded", "partially_refunded"]);
+export const refundStatus = pgEnum("refund_status", ["pending", "succeeded", "failed", "cancelled"]);
 export const licenseStatus = pgEnum("license_status", ["active", "suspended", "revoked", "refunded"]);
 
 export const products = pgTable("products", {
@@ -55,7 +56,8 @@ export const orders = pgTable("orders", {
   id: uuid("id").defaultRandom().primaryKey(), orderNumber: text("order_number").notNull().unique(),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "restrict" }), status: orderStatus("status").default("draft").notNull(),
   currency: char("currency", { length: 3 }).default("EUR").notNull(), subtotalMinor: integer("subtotal_minor").notNull(), totalMinor: integer("total_minor").notNull(),
-  provider: text("provider"), providerCheckoutId: text("provider_checkout_id").unique(), idempotencyKey: text("idempotency_key").notNull().unique(), ...timestamps,
+  provider: text("provider"), providerCheckoutId: text("provider_checkout_id").unique(), checkoutExpiresAt: timestamp("checkout_expires_at", { withTimezone: true }),
+  idempotencyKey: text("idempotency_key").notNull().unique(), ...timestamps,
 }, (t) => [check("orders_subtotal_non_negative", sql`${t.subtotalMinor} >= 0`), check("orders_total_non_negative", sql`${t.totalMinor} >= 0`), index("orders_user_id_created_at_idx").on(t.userId, t.createdAt), index("orders_status_idx").on(t.status)]);
 export const orderItems = pgTable("order_items", {
   id: uuid("id").defaultRandom().primaryKey(), orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
@@ -66,12 +68,35 @@ export const orderItems = pgTable("order_items", {
 export const payments = pgTable("payments", {
   id: uuid("id").defaultRandom().primaryKey(), orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "restrict" }),
   provider: text("provider").notNull(), providerPaymentId: text("provider_payment_id").notNull(), status: paymentStatus("status").default("pending").notNull(),
-  amountMinor: integer("amount_minor").notNull(), currency: char("currency", { length: 3 }).notNull(), failureCode: text("failure_code"),
+  amountMinor: integer("amount_minor").notNull(), currency: char("currency", { length: 3 }).notNull(),
+  presentmentAmountMinor: integer("presentment_amount_minor"), presentmentCurrency: char("presentment_currency", { length: 3 }),
+  taxAmountMinor: integer("tax_amount_minor"), customerCountry: char("customer_country", { length: 2 }),
+  providerChargeId: text("provider_charge_id").unique(), providerBalanceTransactionId: text("provider_balance_transaction_id").unique(),
+  feeMinor: integer("fee_minor"), netMinor: integer("net_minor"), settlementCurrency: char("settlement_currency", { length: 3 }),
+  exchangeRate: numeric("exchange_rate", { precision: 24, scale: 12 }), failureCode: text("failure_code"),
   paidAt: timestamp("paid_at", { withTimezone: true }), ...timestamps,
-}, (t) => [uniqueIndex("payments_provider_payment_uidx").on(t.provider, t.providerPaymentId), check("payments_amount_non_negative", sql`${t.amountMinor} >= 0`), index("payments_order_id_idx").on(t.orderId)]);
+}, (t) => [
+  uniqueIndex("payments_provider_payment_uidx").on(t.provider, t.providerPaymentId),
+  check("payments_amount_non_negative", sql`${t.amountMinor} >= 0`),
+  check("payments_presentment_amount_non_negative", sql`${t.presentmentAmountMinor} is null or ${t.presentmentAmountMinor} >= 0`),
+  check("payments_tax_amount_non_negative", sql`${t.taxAmountMinor} is null or ${t.taxAmountMinor} >= 0`),
+  check("payments_fee_non_negative", sql`${t.feeMinor} is null or ${t.feeMinor} >= 0`),
+  index("payments_order_id_idx").on(t.orderId),
+]);
+export const refunds = pgTable("refunds", {
+  id: uuid("id").defaultRandom().primaryKey(), paymentId: uuid("payment_id").notNull().references(() => payments.id, { onDelete: "restrict" }),
+  provider: text("provider").notNull(), providerRefundId: text("provider_refund_id").notNull(), status: refundStatus("status").default("pending").notNull(),
+  amountMinor: integer("amount_minor").notNull(), currency: char("currency", { length: 3 }).notNull(), reason: text("reason"), failureReason: text("failure_reason"),
+  providerCreatedAt: timestamp("provider_created_at", { withTimezone: true }), ...timestamps,
+}, (t) => [
+  uniqueIndex("refunds_provider_refund_uidx").on(t.provider, t.providerRefundId),
+  check("refunds_amount_positive", sql`${t.amountMinor} > 0`),
+  index("refunds_payment_id_idx").on(t.paymentId),
+]);
 export const paymentEvents = pgTable("payment_events", {
   id: uuid("id").defaultRandom().primaryKey(), provider: text("provider").notNull(), providerEventId: text("provider_event_id").notNull(), eventType: text("event_type").notNull(),
   payload: jsonb("payload").$type<Record<string, unknown>>().notNull(), receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
+  eventCreatedAt: timestamp("event_created_at", { withTimezone: true }), livemode: boolean("livemode").default(false).notNull(),
   processedAt: timestamp("processed_at", { withTimezone: true }), processingError: text("processing_error"),
 }, (t) => [uniqueIndex("payment_events_provider_event_uidx").on(t.provider, t.providerEventId), index("payment_events_processed_at_idx").on(t.processedAt)]);
 

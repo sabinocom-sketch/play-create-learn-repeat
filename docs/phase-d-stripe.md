@@ -1,0 +1,33 @@
+# Fase D — Stripe Checkout (implementação local)
+
+## Limites desta fase
+
+- Stripe Checkout alojado, pagamentos únicos e carrinho com vários produtos.
+- Catálogo e preços são relidos da base de dados no servidor; o cliente não pode definir valores.
+- O código aceita apenas chaves `sk_test_` e rejeita eventos `livemode`.
+- `paymentsEnabled` permanece `false`. O checkout de teste exige também `STRIPE_TEST_CHECKOUT_ENABLED=true` e uma conta em `STRIPE_TEST_ALLOWED_EMAILS`.
+- A página de sucesso não confirma a encomenda e não cria licenças. Apenas um webhook Stripe com assinatura válida atualiza pagamentos.
+- A Fase D não atribui licenças; o ponto de integração fica reservado para a Fase E.
+
+## Configuração
+
+Definir no ambiente local de teste:
+
+- `STRIPE_SECRET_KEY`: chave secreta de Test Mode.
+- `STRIPE_WEBHOOK_SECRET`: segredo do endpoint local criado por `stripe listen`.
+- `STRIPE_TEST_CHECKOUT_ENABLED`: `true` apenas durante os testes autorizados.
+- `STRIPE_TEST_ALLOWED_EMAILS`: lista separada por vírgulas das contas de teste.
+- `STRIPE_AUTOMATIC_TAX_ENABLED`: ativar apenas depois de configurar as origens/registos no Stripe Tax.
+- `STRIPE_TAX_CODE_DIGITAL_PRODUCTS`: código fiscal aplicável aos conteúdos digitais quando o cálculo automático estiver ativo.
+
+Não é necessária uma chave publicável: a sessão é criada no servidor e o navegador é redirecionado para a página alojada pelo Stripe.
+
+## Webhook local
+
+Encaminhar eventos de Test Mode para `/api/stripe/webhook`. O endpoint valida a assinatura sobre o corpo bruto antes de consultar a idempotência, rejeita Live Mode, regista apenas um resumo sem dados pessoais e tolera repetições e eventos fora de ordem.
+
+Eventos processados: Checkout Session concluída/expirada/assíncrona, estados de PaymentIntent, Charge para taxas e liquidação e Refund para reconciliação. Reembolsos são iniciados manualmente no painel Stripe; não existe endpoint nem botão público de reembolso.
+
+## Moedas e impostos
+
+Os preços base e as encomendas permanecem em EUR, com `tax_behavior=inclusive`. O Adaptive Pricing do Stripe pode apresentar e cobrar moeda local elegível. Os valores de apresentação são guardados separadamente dos valores base e de liquidação. A ativação de Stripe Tax depende da configuração fiscal e não substitui aconselhamento, faturação ou obrigações legais.

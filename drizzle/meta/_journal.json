@@ -8,6 +8,13 @@
       "when": 1795008000000,
       "tag": "0000_commercial_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795527373594,
+      "tag": "0001_harsh_ben_parker",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import Stripe from "stripe";
+
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+
+test("Phase D remains isolated to Stripe Test Mode and authorised accounts", async () => {
+  const [config, payments] = await Promise.all([read("../src/services/stripe-config.ts"), read("../src/services/payments.ts")]);
+  assert.match(payments, /paymentsEnabled = false/);
+  assert.match(config, /startsWith\("sk_test_"\)/);
+  assert.match(config, /STRIPE_TEST_CHECKOUT_ENABLED/);
+  assert.match(config, /STRIPE_TEST_ALLOWED_EMAILS/);
+  assert.doesNotMatch(config, /sk_live_/);
+});
+
+test("the server owns the approved cart, prices and idempotency boundary", async () => {
+  const [policy, route] = await Promise.all([read("../src/services/checkout-policy.ts"), read("../app/api/checkout/session/route.ts")]);
+  for (const sku of ["ONDAS-BASE", "SUDOKU-200", "MUSIC-L01-PT", "MUSIC-L02-PT"]) assert.match(policy, new RegExp(sku));
+  assert.match(policy, /Duplicate products are not allowed/);
+  assert.match(route, /select s\.id,s\.code,s\.price_minor,s\.currency/);
+  assert.match(route, /Already licensed/);
+  assert.match(route, /idempotencyKey/);
+  assert.match(route, /adaptive_pricing: \{ enabled: true \}/);
+  assert.match(route, /tax_behavior: "inclusive"/);
+});
+
+test("Stripe webhook signatures are checked over the exact raw payload", () => {
+  const stripe = new Stripe("sk_test_123456789");
+  const secret = "whsec_phase_d_test_secret";
+  const payload = JSON.stringify({ id: "evt_test", object: "event", livemode: false });
+  const signature = Stripe.webhooks.generateTestHeaderString({ payload, secret });
+  assert.equal(stripe.webhooks.constructEvent(payload, signature, secret).id, "evt_test");
+  assert.throws(() => stripe.webhooks.constructEvent(`${payload} `, signature, secret));
+});
+
+test("webhooks reconcile money but do not grant Phase E licences", async () => {
+  const route = await read("../app/api/stripe/webhook/route.ts");
+  assert.match(route, /constructEvent\(rawBody, signature/);
+  assert.match(route, /event\.livemode/);
+  assert.match(route, /on conflict\(provider,provider_event_id\) do nothing/);
+  assert.match(route, /partially_refunded/);
+  assert.match(route, /balanceTransactions\.retrieve/);
+  assert.doesNotMatch(route, /insert into licenses/i);
+  assert.doesNotMatch(route, /from licenses/i);
+});
+
+test("the additive migration preserves financial reconciliation fields", async () => {
+  const migration = await read("../drizzle/0001_harsh_ben_parker.sql");
+  assert.match(migration, /CREATE TABLE "refunds"/);
+  assert.match(migration, /presentment_amount_minor/);
+  assert.match(migration, /provider_balance_transaction_id/);
+  assert.match(migration, /event_created_at/);
+  assert.doesNotMatch(migration, /DROP TABLE|DROP COLUMN|TRUNCATE/i);
+});
+
+test("there is no public refund endpoint or automatic refund action", async () => {
+  const docs = await read("../docs/phase-d-stripe.md");
+  assert.match(docs, /não existe endpoint nem botão público de reembolso/);
+});

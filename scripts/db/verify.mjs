@@ -10,7 +10,7 @@ const expected = new Map([
 const expectedTables = [
   "account", "activity_progress", "audit_events", "license_events", "licenses",
   "order_items", "orders", "payment_events", "payments", "product_editions",
-  "products", "session", "skus", "user", "verification",
+  "products", "refunds", "session", "skus", "user", "verification",
 ];
 const pool = createPool();
 try {
@@ -55,7 +55,7 @@ try {
     throw new Error("Database verification failed: unexpected licenses or payments exist.");
   }
 
-  console.log("Database verification passed (15 tables, 5 stored SKUs, 4 active, 0 licenses, 0 payments).");
+  console.log("Database verification passed (16 tables, 5 stored SKUs, 4 active, 0 licenses, 0 payments).");
 } finally {
   await pool.end();
 }
