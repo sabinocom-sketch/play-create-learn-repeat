@@ -8,11 +8,11 @@ const rows = [
   { id: "suspended", userId: "user-a", status: "suspended", skuCode: "ONDAS-BASE" },
   { id: "revoked", userId: "user-a", status: "revoked", skuCode: "SUDOKU-200" },
   { id: "other-user", userId: "user-b", status: "active", skuCode: "ONDAS-BASE" },
-  { id: "active-en", userId: "user-a", status: "active", skuCode: "MUSIC-L01-EN" },
+  { id: "active-l02", userId: "user-a", status: "active", skuCode: "MUSIC-L02-PT" },
 ];
 
 test("the library includes only active licenses belonging to the authenticated user", () => {
-  assert.deepEqual(activeLicensesForUser(rows, "user-a").map((row) => row.id), ["active-pt", "active-en"]);
+  assert.deepEqual(activeLicensesForUser(rows, "user-a").map((row) => row.id), ["active-pt", "active-l02"]);
   assert.deepEqual(activeLicensesForUser(rows, "missing"), []);
   assert.deepEqual(activeLicensesForUser(rows, ""), []);
 });
@@ -25,10 +25,10 @@ test("license checks reject suspended, revoked, other-user and different-SKU acc
   assert.equal(hasActiveSku(rows, "user-a", "UNKNOWN"), false);
 });
 
-test("Portuguese and English lesson rights remain independent", () => {
-  const ptOnly = rows.filter((row) => row.id !== "active-en");
-  assert.equal(hasActiveSku(ptOnly, "user-a", "MUSIC-L01-PT"), true);
-  assert.equal(hasActiveSku(ptOnly, "user-a", "MUSIC-L01-EN"), false);
+test("each Portuguese lesson requires its exact license", () => {
+  const lessonOneOnly = rows.filter((row) => row.id !== "active-l02");
+  assert.equal(hasActiveSku(lessonOneOnly, "user-a", "MUSIC-L01-PT"), true);
+  assert.equal(hasActiveSku(lessonOneOnly, "user-a", "MUSIC-L02-PT"), false);
 });
 
 test("server license service binds every query to user, active status and exact SKU", async () => {

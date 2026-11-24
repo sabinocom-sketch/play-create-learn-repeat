@@ -1,6 +1,11 @@
 import { createPool } from "./connection.mjs";
 
-const expected = new Map([["ONDAS-BASE", 500], ["SUDOKU-200", 200], ["MUSIC-L01-PT", 100], ["MUSIC-L01-EN", 100]]);
+const expected = new Map([
+  ["ONDAS-BASE", { priceMinor: 500, publishable: false }],
+  ["SUDOKU-200", { priceMinor: 200, publishable: true }],
+  ["MUSIC-L01-PT", { priceMinor: 100, publishable: true }],
+  ["MUSIC-L02-PT", { priceMinor: 100, publishable: true }],
+]);
 const expectedTables = [
   "account", "activity_progress", "audit_events", "license_events", "licenses",
   "order_items", "orders", "payment_events", "payments", "product_editions",
@@ -28,13 +33,14 @@ try {
   );
   if (result.rowCount !== expected.size) throw new Error("Catalog verification failed: missing SKU.");
   for (const row of result.rows) {
-    if (row.price_minor !== expected.get(row.code) || row.currency !== "EUR" || !row.active || row.publishable) {
+    const wanted = expected.get(row.code);
+    if (row.price_minor !== wanted.priceMinor || row.currency !== "EUR" || !row.active || row.publishable !== wanted.publishable) {
       throw new Error(`Catalog verification failed for ${row.code}.`);
     }
   }
   const locales = new Map(result.rows.map((row) => [row.code, row.locale]));
-  if (locales.get("MUSIC-L01-PT") !== "pt-PT" || locales.get("MUSIC-L01-EN") !== "en") {
-    throw new Error("Catalog verification failed: PT and EN editions are not independent.");
+  if (locales.get("SUDOKU-200") !== "pt-PT" || locales.get("MUSIC-L01-PT") !== "pt-PT" || locales.get("MUSIC-L02-PT") !== "pt-PT") {
+    throw new Error("Catalog verification failed: the initial PDF catalog must be Portuguese.");
   }
 
   const constraints = await pool.query("select count(*)::int as count from pg_constraint where conname='order_items_single_digital_unit'");

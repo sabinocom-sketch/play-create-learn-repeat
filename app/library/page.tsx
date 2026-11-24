@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BookOpen, Gamepad2, Music2, RotateCcw } from "lucide-react";
 import { getAuth } from "@/lib/auth";
+import { documentLibraryHref } from "@/src/data/documents";
 import { getUserLicenses, type LibraryCategory, type UserLicense } from "@/src/services/licenses";
 
 export const dynamic = "force-dynamic";
@@ -45,8 +46,7 @@ function LibrarySection({ category, items, locale }: { category: LibraryCategory
 
 function hrefFor(skuCode: string): string {
   if (skuCode === "ONDAS-BASE") return "/create/ondas";
-  if (skuCode === "SUDOKU-200") return "/library/sudoku";
-  return `/library/music-theory?sku=${encodeURIComponent(skuCode)}`;
+  return documentLibraryHref(skuCode) ?? "/library?access=invalid";
 }
 
 function localeLabel(locale: string): string {

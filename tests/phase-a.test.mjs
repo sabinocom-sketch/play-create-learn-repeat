@@ -9,17 +9,14 @@ test("the initial catalog preserves exact SKUs and prices", () => {
     "ONDAS-BASE": 500,
     "SUDOKU-200": 200,
     "MUSIC-L01-PT": 100,
-    "MUSIC-L01-EN": 100,
+    "MUSIC-L02-PT": 100,
   });
 });
 
-test("music lesson language editions remain separate", () => {
-  const pt = catalogSeed.find((entry) => entry.sku[1] === "MUSIC-L01-PT");
-  const en = catalogSeed.find((entry) => entry.sku[1] === "MUSIC-L01-EN");
-  assert.ok(pt && en);
-  assert.notEqual(pt.edition[0], en.edition[0]);
-  assert.equal(pt.edition[2], "pt-PT");
-  assert.equal(en.edition[2], "en");
+test("the initial PDF catalog is exclusively Portuguese", () => {
+  const pdfEntries = catalogSeed.filter((entry) => entry.sku[1] !== "ONDAS-BASE");
+  assert.deepEqual(pdfEntries.map((entry) => entry.edition[2]), ["pt-PT", "pt-PT", "pt-PT"]);
+  assert.deepEqual(pdfEntries.map((entry) => entry.sku[1]), ["SUDOKU-200", "MUSIC-L01-PT", "MUSIC-L02-PT"]);
 });
 
 test("payments stay disabled", async () => {
@@ -39,7 +36,7 @@ test("database verification covers the complete Phase A acceptance criteria", as
   const verification = await readFile(new URL("../scripts/db/verify.mjs", import.meta.url), "utf8");
   assert.match(verification, /expectedTables\.length/);
   assert.match(verification, /MUSIC-L01-PT/);
-  assert.match(verification, /MUSIC-L01-EN/);
+  assert.match(verification, /MUSIC-L02-PT/);
   assert.match(verification, /row\.publishable/);
   assert.match(verification, /from licenses/);
   assert.match(verification, /from payments/);
