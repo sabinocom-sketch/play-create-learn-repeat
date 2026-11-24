@@ -4,7 +4,9 @@ import { access, stat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { getProtectedDocument } from "@/src/data/documents";
 
-const documentsRoot = path.resolve(process.cwd(), "protected", "documents");
+const documentsRoot = process.env.RENDER === "true"
+  ? path.resolve(process.cwd(), "dist", "standalone", "protected", "documents")
+  : path.resolve(process.cwd(), "products", "documents", "files");
 
 export function protectedDocumentPath(skuCode: string): string | undefined {
   const document = getProtectedDocument(skuCode);

@@ -33,6 +33,7 @@ test("catalog seeding publishes only the approved PDF editions and keeps payment
   const source = await readFile(new URL("../scripts/db/seed.mjs", import.meta.url), "utf8");
   const catalog = await readFile(new URL("../scripts/db/catalog.mjs", import.meta.url), "utf8");
   assert.match(source, /skuCode !== "ONDAS-BASE"/);
+  assert.match(source, /!inactiveCatalogSkus\.includes\(skuCode\)/);
   assert.match(source, /publishable=excluded\.publishable/);
   assert.match(catalog, /inactiveCatalogSkus = \["MUSIC-L01-EN"\]/);
   assert.match(source, /active=false/);

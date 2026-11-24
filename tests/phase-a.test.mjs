@@ -10,11 +10,12 @@ test("the initial catalog preserves exact SKUs and prices", () => {
     "SUDOKU-200": 200,
     "MUSIC-L01-PT": 100,
     "MUSIC-L02-PT": 100,
+    "MUSIC-L01-EN": 100,
   });
 });
 
 test("the initial PDF catalog is exclusively Portuguese", () => {
-  const pdfEntries = catalogSeed.filter((entry) => entry.sku[1] !== "ONDAS-BASE");
+  const pdfEntries = catalogSeed.filter((entry) => !["ONDAS-BASE", "MUSIC-L01-EN"].includes(entry.sku[1]));
   assert.deepEqual(pdfEntries.map((entry) => entry.edition[2]), ["pt-PT", "pt-PT", "pt-PT"]);
   assert.deepEqual(pdfEntries.map((entry) => entry.sku[1]), ["SUDOKU-200", "MUSIC-L01-PT", "MUSIC-L02-PT"]);
 });

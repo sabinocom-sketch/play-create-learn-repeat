@@ -5,6 +5,7 @@ const expected = new Map([
   ["SUDOKU-200", { priceMinor: 200, publishable: true }],
   ["MUSIC-L01-PT", { priceMinor: 100, publishable: true }],
   ["MUSIC-L02-PT", { priceMinor: 100, publishable: true }],
+  ["MUSIC-L01-EN", { priceMinor: 100, publishable: false, active: false }],
 ]);
 const expectedTables = [
   "account", "activity_progress", "audit_events", "license_events", "licenses",
@@ -34,12 +35,13 @@ try {
   if (result.rowCount !== expected.size) throw new Error("Catalog verification failed: missing SKU.");
   for (const row of result.rows) {
     const wanted = expected.get(row.code);
-    if (row.price_minor !== wanted.priceMinor || row.currency !== "EUR" || !row.active || row.publishable !== wanted.publishable) {
+    const expectedActive = wanted.active ?? true;
+    if (row.price_minor !== wanted.priceMinor || row.currency !== "EUR" || row.active !== expectedActive || row.publishable !== wanted.publishable) {
       throw new Error(`Catalog verification failed for ${row.code}.`);
     }
   }
   const locales = new Map(result.rows.map((row) => [row.code, row.locale]));
-  if (locales.get("SUDOKU-200") !== "pt-PT" || locales.get("MUSIC-L01-PT") !== "pt-PT" || locales.get("MUSIC-L02-PT") !== "pt-PT") {
+  if (locales.get("SUDOKU-200") !== "pt-PT" || locales.get("MUSIC-L01-PT") !== "pt-PT" || locales.get("MUSIC-L02-PT") !== "pt-PT" || locales.get("MUSIC-L01-EN") !== "en") {
     throw new Error("Catalog verification failed: the initial PDF catalog must be Portuguese.");
   }
 
@@ -53,7 +55,7 @@ try {
     throw new Error("Database verification failed: unexpected licenses or payments exist.");
   }
 
-  console.log("Database verification passed (15 tables, 4 SKUs, 0 licenses, 0 payments).");
+  console.log("Database verification passed (15 tables, 5 stored SKUs, 4 active, 0 licenses, 0 payments).");
 } finally {
   await pool.end();
 }
