@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,6 +9,38 @@ const root = process.env.PCLR_EMBEDDED_POSTGRES_ROOT ?? join(tmpdir(), "pclr-emb
 const moduleUrl = pathToFileURL(resolve(root, "node_modules/embedded-postgres/dist/index.js")).href;
 const { default: EmbeddedPostgres } = await import(moduleUrl);
 const port = 55439;
+const localEnvPath = resolve(".env.local");
+if (existsSync(localEnvPath)) process.loadEnvFile(localEnvPath);
+const localRuntimeVars = {
+  DATABASE_URL: `postgresql://postgres:phase-d-local-only@127.0.0.1:${port}/postgres`,
+  ALLOW_TEST_DATABASE: "true",
+  BETTER_AUTH_URL: "http://127.0.0.1:5173",
+  BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
+};
+const devVarsPath = resolve(".dev.vars");
+const stripeVariableNames = [
+  "STRIPE_API_KEY",
+  "STRIPE_WEBHOOK_SECRET",
+  "STRIPE_TEST_CHECKOUT_ENABLED",
+  "STRIPE_TEST_ALLOWED_EMAILS",
+  "STRIPE_AUTOMATIC_TAX_ENABLED",
+  "STRIPE_INVOICE_CREATION_ENABLED",
+  "STRIPE_TAX_CODE_DIGITAL_PRODUCTS",
+];
+const localVariableNames = [...Object.keys(localRuntimeVars), ...stripeVariableNames];
+const localVariableSet = new Set(localVariableNames);
+const existingDevVars = existsSync(devVarsPath) ? readFileSync(devVarsPath, "utf8") : "";
+const retainedDevVars = existingDevVars.split(/\r?\n/).filter((line) => {
+  const name = line.match(/^\s*([^#=]+)=/)?.[1]?.trim();
+  return !name || !localVariableSet.has(name);
+});
+const localDevVars = localVariableNames.flatMap((name) => {
+  const value = localRuntimeVars[name] ?? process.env[name];
+  if (value === undefined) return [];
+  if (/\r|\n/.test(value)) throw new Error(`${name} must not contain line breaks.`);
+  return [`${name}=${value}`];
+});
+writeFileSync(devVarsPath, [...retainedDevVars, ...localDevVars].join("\n").replace(/^\n+/, "") + "\n");
 const database = new EmbeddedPostgres({
   databaseDir: join(tmpdir(), "pclr-phase-d-postgres-data"),
   user: "postgres",
@@ -19,10 +52,7 @@ const database = new EmbeddedPostgres({
 });
 const env = {
   ...process.env,
-  DATABASE_URL: `postgresql://postgres:phase-d-local-only@127.0.0.1:${port}/postgres`,
-  ALLOW_TEST_DATABASE: "true",
-  BETTER_AUTH_URL: "http://127.0.0.1:5173",
-  BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
+  ...localRuntimeVars,
 };
 const serve = process.argv.includes("--serve");
 

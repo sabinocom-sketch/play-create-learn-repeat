@@ -76,7 +76,9 @@ async function processCheckout(client: PoolClient, checkout: Stripe.Checkout.Ses
 
 async function processPaymentIntent(client: PoolClient, intent: Stripe.PaymentIntent, eventType: string) {
   const orderId = intent.metadata.order_id;
-  if (!orderId) throw new Error("PaymentIntent has no order metadata.");
+  // The Stripe account can also emit events for Invoicing or other integrations.
+  // Only PaymentIntents explicitly linked to a platform order belong to this flow.
+  if (!orderId) return;
   const order = await client.query<{ total_minor: number; currency: string }>("select total_minor,currency from orders where id=$1", [orderId]);
   if (!order.rows[0]) throw new Error(`Order ${orderId} does not exist.`);
   if (intent.amount !== order.rows[0].total_minor || intent.currency.toUpperCase() !== order.rows[0].currency) throw new Error("PaymentIntent does not match the order amount and currency.");
@@ -106,7 +108,11 @@ async function processCharge(client: PoolClient, stripe: Stripe, charge: Stripe.
     [charge.id, balance?.id ?? null, balance?.fee ?? null, balance?.net ?? null, balance?.currency?.toUpperCase() ?? null,
       balance?.exchange_rate?.toString() ?? null, paymentIntentId],
   );
-  if (!updated.rowCount) throw new Error(`Charge ${charge.id} arrived before its payment record.`);
+  if (!updated.rowCount) {
+    const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+    if (!intent.metadata.order_id) return;
+    throw new Error(`Charge ${charge.id} arrived before its payment record.`);
+  }
 }
 
 async function processRefund(client: PoolClient, refund: Stripe.Refund) {
@@ -165,7 +171,7 @@ export async function POST(request: Request) {
   const stripe = getStripe();
   let event: Stripe.Event;
   try {
-    event = stripe.webhooks.constructEvent(rawBody, signature, requireWebhookSecret());
+    event = await stripe.webhooks.constructEventAsync(rawBody, signature, requireWebhookSecret());
   } catch {
     return NextResponse.json({ error: "Invalid Stripe signature." }, { status: 400 });
   }

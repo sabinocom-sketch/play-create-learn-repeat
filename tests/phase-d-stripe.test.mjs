@@ -39,7 +39,7 @@ test("Stripe webhook signatures are checked over the exact raw payload", () => {
 
 test("webhooks reconcile money but do not grant Phase E licences", async () => {
   const route = await read("../app/api/stripe/webhook/route.ts");
-  assert.match(route, /constructEvent\(rawBody, signature/);
+  assert.match(route, /constructEventAsync\(rawBody, signature/);
   assert.match(route, /event\.livemode/);
   assert.match(route, /on conflict\(provider,provider_event_id\) do nothing/);
   assert.match(route, /partially_refunded/);
