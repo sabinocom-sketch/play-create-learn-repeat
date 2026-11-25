@@ -29,7 +29,7 @@ async function updatePaymentState(client: PoolClient, providerPaymentId: string,
   if (!current.rows[0]) throw new Error(`Payment ${providerPaymentId} is not known yet.`);
   const next = monotonicPaymentState(current.rows[0].status, incoming);
   await client.query(
-    "update payments set status=$1,failure_code=coalesce($2,failure_code),paid_at=case when $1='succeeded' then coalesce(paid_at,now()) else paid_at end,updated_at=now() where id=$3",
+    "update payments set status=$1::payment_status,failure_code=coalesce($2,failure_code),paid_at=case when $1::text='succeeded' then coalesce(paid_at,now()) else paid_at end,updated_at=now() where id=$3",
     [next, failureCode ?? null, current.rows[0].id],
   );
   if (next === "succeeded") await client.query("update orders set status='paid',updated_at=now() where id=$1 and status not in ('refunded','partially_refunded')", [current.rows[0].order_id]);
@@ -62,7 +62,7 @@ async function processCheckout(client: PoolClient, checkout: Stripe.Checkout.Ses
   const tax = checkout.total_details?.amount_tax ?? null;
   await client.query(
     `insert into payments(order_id,provider,provider_payment_id,status,amount_minor,currency,presentment_amount_minor,presentment_currency,tax_amount_minor,customer_country,paid_at)
-     values($1,'stripe',$2,$3,$4,$5,$6,$7,$8,$9,case when $3='succeeded' then now() else null end)
+     values($1,'stripe',$2,$3::payment_status,$4,$5,$6,$7,$8,$9,case when $3::text='succeeded' then now() else null end)
      on conflict(provider,provider_payment_id) do update set
        presentment_amount_minor=coalesce(excluded.presentment_amount_minor,payments.presentment_amount_minor),
        presentment_currency=coalesce(excluded.presentment_currency,payments.presentment_currency),
@@ -88,7 +88,7 @@ async function processPaymentIntent(client: PoolClient, intent: Stripe.PaymentIn
   else if (eventType === "payment_intent.canceled") state = "cancelled";
   await client.query(
     `insert into payments(order_id,provider,provider_payment_id,status,amount_minor,currency,failure_code,paid_at)
-     values($1,'stripe',$2,$3,$4,$5,$6,case when $3='succeeded' then now() else null end)
+     values($1,'stripe',$2,$3::payment_status,$4,$5,$6,case when $3::text='succeeded' then now() else null end)
      on conflict(provider,provider_payment_id) do nothing`,
     [orderId, intent.id, state, intent.amount, intent.currency.toUpperCase(), intent.last_payment_error?.code ?? null],
   );

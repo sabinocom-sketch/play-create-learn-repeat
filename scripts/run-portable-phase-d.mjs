@@ -12,6 +12,7 @@ const port = 55439;
 const localEnvPath = resolve(".env.local");
 if (existsSync(localEnvPath)) process.loadEnvFile(localEnvPath);
 const localRuntimeVars = {
+  RENDER: "true",
   DATABASE_URL: `postgresql://postgres:phase-d-local-only@127.0.0.1:${port}/postgres`,
   ALLOW_TEST_DATABASE: "true",
   BETTER_AUTH_URL: "http://127.0.0.1:5173",
@@ -72,7 +73,7 @@ try {
   }
   if (serve) {
     console.log("Starting the local Phase D application at http://127.0.0.1:5173");
-    const child = spawn(process.execPath, ["scripts/run-framework.mjs", "dev"], { cwd: process.cwd(), env, stdio: "inherit" });
+    const child = spawn(process.execPath, ["scripts/run-framework.mjs", "dev", "--host", "127.0.0.1"], { cwd: process.cwd(), env, stdio: "inherit" });
     await new Promise((resolvePromise, rejectPromise) => {
       const stop = () => child.kill("SIGINT");
       process.once("SIGINT", stop);
