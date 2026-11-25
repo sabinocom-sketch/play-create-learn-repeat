@@ -8,9 +8,13 @@ if (!key || (!key.startsWith("rk_test_") && !key.startsWith("sk_test_"))) {
   throw new Error("STRIPE_API_KEY must contain a Stripe Test Mode key.");
 }
 
+const stripeArgs = process.env.STRIPE_LISTEN_HELP === "true"
+  ? ["listen", "--help"]
+  : ["listen", "--forward-to", "http://127.0.0.1:3000/api/stripe/webhook"];
+const windows = process.platform === "win32";
 const child = spawn(
-  process.platform === "win32" ? "stripe.cmd" : "stripe",
-  ["listen", "--forward-to", "http://127.0.0.1:3000/api/stripe/webhook"],
+  windows ? (process.env.ComSpec ?? "cmd.exe") : "stripe",
+  windows ? ["/d", "/s", "/c", "stripe", ...stripeArgs] : stripeArgs,
   { env: process.env, stdio: "inherit" },
 );
 child.on("exit", (code, signal) => {
