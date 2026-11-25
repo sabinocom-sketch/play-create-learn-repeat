@@ -17,6 +17,7 @@
     "test:smoke": "node scripts/smoke-test.mjs",
     "test:unit": "node --test tests/*.test.mjs",
     "test:phase-d-db": "node scripts/test-phase-d-db.mjs",
+    "stripe:listen": "node scripts/stripe-listen.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/db/migrate.mjs",
     "db:seed": "node scripts/db/seed.mjs",
