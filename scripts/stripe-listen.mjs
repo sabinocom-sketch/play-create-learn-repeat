@@ -17,7 +17,7 @@ const events = [
 ].join(",");
 const stripeArgs = process.env.STRIPE_LISTEN_HELP === "true"
   ? ["listen", "--help"]
-  : ["listen", "--events", events, "--forward-to", "http://127.0.0.1:3000/api/stripe/webhook"];
+  : ["listen", "--events", events, "--forward-to", "http://127.0.0.1:5173/api/stripe/webhook"];
 const windows = process.platform === "win32";
 const child = spawn(
   windows ? (process.env.ComSpec ?? "cmd.exe") : "stripe",

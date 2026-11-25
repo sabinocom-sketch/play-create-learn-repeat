@@ -8,6 +8,7 @@
   "scripts": {
     "install:ci": "node scripts/install-ci.mjs",
     "dev": "node scripts/run-framework.mjs dev",
+    "dev:portable": "node scripts/run-portable-phase-d.mjs --serve",
     "build": "node scripts/build-all.mjs",
     "build:platform": "node scripts/run-framework.mjs build",
     "build:ondas": "node scripts/build-ondas.mjs",

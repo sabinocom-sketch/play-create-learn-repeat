@@ -1,10 +1,10 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const root = process.env.PCLR_EMBEDDED_POSTGRES_ROOT;
-if (!root) throw new Error("PCLR_EMBEDDED_POSTGRES_ROOT must point to the portable embedded-postgres installation.");
+const root = process.env.PCLR_EMBEDDED_POSTGRES_ROOT ?? join(tmpdir(), "pclr-embedded-postgres-18.6");
 const moduleUrl = pathToFileURL(resolve(root, "node_modules/embedded-postgres/dist/index.js")).href;
 const { default: EmbeddedPostgres } = await import(moduleUrl);
 const port = 55439;
@@ -21,7 +21,10 @@ const env = {
   ...process.env,
   DATABASE_URL: `postgresql://postgres:phase-d-local-only@127.0.0.1:${port}/postgres`,
   ALLOW_TEST_DATABASE: "true",
+  BETTER_AUTH_URL: "http://127.0.0.1:5173",
+  BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
 };
+const serve = process.argv.includes("--serve");
 
 try {
   await database.initialise();
@@ -36,6 +39,22 @@ try {
     process.stdout.write(result.stdout);
     process.stderr.write(result.stderr);
     if (result.status !== 0) throw new Error(`${args.join(" ")} failed with exit code ${result.status}.`);
+  }
+  if (serve) {
+    console.log("Starting the local Phase D application at http://127.0.0.1:5173");
+    const child = spawn(process.execPath, ["scripts/run-framework.mjs", "dev"], { cwd: process.cwd(), env, stdio: "inherit" });
+    await new Promise((resolvePromise, rejectPromise) => {
+      const stop = () => child.kill("SIGINT");
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+      child.once("error", rejectPromise);
+      child.once("exit", (code, signal) => {
+        process.removeListener("SIGINT", stop);
+        process.removeListener("SIGTERM", stop);
+        if (code === 0 || signal === "SIGINT" || signal === "SIGTERM") resolvePromise();
+        else rejectPromise(new Error(`Local application exited with code ${code ?? "unknown"}.`));
+      });
+    });
   }
 } finally {
   await database.stop().catch(() => undefined);
