@@ -27,7 +27,7 @@ Não é necessária uma chave publicável: a sessão é criada no servidor e o n
 
 Encaminhar eventos de Test Mode para `/api/stripe/webhook`. O endpoint valida a assinatura sobre o corpo bruto antes de consultar a idempotência, rejeita Live Mode, regista apenas um resumo sem dados pessoais e tolera repetições e eventos fora de ordem.
 
-Com `STRIPE_API_KEY` guardada em `.env.local`, executar `npm run stripe:listen`. Copiar o segredo `whsec_...` apresentado pela CLI para `STRIPE_WEBHOOK_SECRET` no mesmo ficheiro; nunca o enviar para o chat ou versionar.
+Autenticar a CLI separadamente com `stripe login` e depois executar `npm run stripe:listen`. A CLI não reutiliza a chave restrita da aplicação, evitando conceder-lhe `Debugging Tools Write`. Copiar o segredo `whsec_...` apresentado para `STRIPE_WEBHOOK_SECRET` em `.env.local`; nunca o enviar para o chat ou versionar.
 
 Eventos processados: Checkout Session concluída/expirada/assíncrona, estados de PaymentIntent, Charge para taxas e liquidação e Refund para reconciliação. Reembolsos são iniciados manualmente no painel Stripe; não existe endpoint nem botão público de reembolso.
 

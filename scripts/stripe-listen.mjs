@@ -1,12 +1,4 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-
-if (!existsSync(".env.local")) throw new Error(".env.local was not found in the project root.");
-process.loadEnvFile(".env.local");
-const key = process.env.STRIPE_API_KEY?.trim();
-if (!key || (!key.startsWith("rk_test_") && !key.startsWith("sk_test_"))) {
-  throw new Error("STRIPE_API_KEY must contain a Stripe Test Mode key.");
-}
 
 const events = [
   "checkout.session.completed",
