@@ -15,10 +15,12 @@ export function checkoutAccessFor(email: string): CheckoutAccess {
 }
 
 export function getStripe(): Stripe {
-  const key = process.env.STRIPE_SECRET_KEY?.trim();
-  if (!key) throw new Error("STRIPE_SECRET_KEY is required for Stripe operations.");
-  if (!key.startsWith("sk_test_")) throw new Error("Only Stripe Test Mode secret keys are accepted during Phase D.");
-  stripeClient ??= new Stripe(key, { maxNetworkRetries: 2, timeout: 20_000 });
+  const key = (process.env.STRIPE_API_KEY ?? process.env.STRIPE_SECRET_KEY)?.trim();
+  if (!key) throw new Error("STRIPE_API_KEY is required for Stripe operations.");
+  if (!key.startsWith("rk_test_") && !key.startsWith("sk_test_")) {
+    throw new Error("Only Stripe Test Mode restricted or secret keys are accepted during Phase D.");
+  }
+  stripeClient ??= new Stripe(key, { apiVersion: "2026-11-18.endive", maxNetworkRetries: 2, timeout: 20_000 });
   return stripeClient;
 }
 
@@ -30,6 +32,16 @@ export function requireWebhookSecret(): string {
 
 export function automaticTaxEnabled(): boolean {
   return process.env.STRIPE_AUTOMATIC_TAX_ENABLED === "true";
+}
+
+export function invoiceCreationEnabled(): boolean {
+  return process.env.STRIPE_INVOICE_CREATION_ENABLED === "true";
+}
+
+export function checkoutIntegrationIdentifier(orderId: string): string {
+  const letters = orderId.toLowerCase().replace(/[^0-9a-f]/g, "").slice(0, 8)
+    .replace(/[0-9a-f]/g, (value) => String.fromCharCode(97 + Number.parseInt(value, 16)));
+  return `pclr_checkout_${letters}`;
 }
 
 export function digitalProductTaxCode(): string | undefined {

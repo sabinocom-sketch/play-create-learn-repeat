@@ -4,7 +4,7 @@
 
 - Stripe Checkout alojado, pagamentos únicos e carrinho com vários produtos.
 - Catálogo e preços são relidos da base de dados no servidor; o cliente não pode definir valores.
-- O código aceita apenas chaves `sk_test_` e rejeita eventos `livemode`.
+- O código aceita apenas chaves de Test Mode `rk_test_` ou `sk_test_`, preferindo uma chave restrita, e rejeita eventos `livemode`.
 - `paymentsEnabled` permanece `false`. O checkout de teste exige também `STRIPE_TEST_CHECKOUT_ENABLED=true` e uma conta em `STRIPE_TEST_ALLOWED_EMAILS`.
 - A página de sucesso não confirma a encomenda e não cria licenças. Apenas um webhook Stripe com assinatura válida atualiza pagamentos.
 - A Fase D não atribui licenças; o ponto de integração fica reservado para a Fase E.
@@ -13,12 +13,13 @@
 
 Definir no ambiente local de teste:
 
-- `STRIPE_SECRET_KEY`: chave secreta de Test Mode.
+- `STRIPE_API_KEY`: preferencialmente uma chave restrita `rk_test_` com o mínimo de permissões; `sk_test_` é aceite apenas como fallback de migração.
 - `STRIPE_WEBHOOK_SECRET`: segredo do endpoint local criado por `stripe listen`.
 - `STRIPE_TEST_CHECKOUT_ENABLED`: `true` apenas durante os testes autorizados.
 - `STRIPE_TEST_ALLOWED_EMAILS`: lista separada por vírgulas das contas de teste.
 - `STRIPE_AUTOMATIC_TAX_ENABLED`: ativar apenas depois de configurar as origens/registos no Stripe Tax.
 - `STRIPE_TAX_CODE_DIGITAL_PRODUCTS`: código fiscal aplicável aos conteúdos digitais quando o cálculo automático estiver ativo.
+- `STRIPE_INVOICE_CREATION_ENABLED`: cria uma fatura paga para compras únicas apenas depois de configurar e validar os dados de faturação no sandbox.
 
 Não é necessária uma chave publicável: a sessão é criada no servidor e o navegador é redirecionado para a página alojada pelo Stripe.
 
@@ -30,4 +31,4 @@ Eventos processados: Checkout Session concluída/expirada/assíncrona, estados d
 
 ## Moedas e impostos
 
-Os preços base e as encomendas permanecem em EUR, com `tax_behavior=inclusive`. O Adaptive Pricing do Stripe pode apresentar e cobrar moeda local elegível. Os valores de apresentação são guardados separadamente dos valores base e de liquidação. A ativação de Stripe Tax depende da configuração fiscal e não substitui aconselhamento, faturação ou obrigações legais.
+Os preços base e as encomendas permanecem em EUR, com `tax_behavior=inclusive`. O Adaptive Pricing do Stripe pode apresentar e cobrar moeda local elegível. Os valores de apresentação são guardados separadamente dos valores base e de liquidação. A ativação de Stripe Tax depende da configuração fiscal e não substitui aconselhamento, faturação ou obrigações legais. Enquanto o estado de Stripe Tax estiver `pending`, `STRIPE_AUTOMATIC_TAX_ENABLED` deve permanecer `false`.

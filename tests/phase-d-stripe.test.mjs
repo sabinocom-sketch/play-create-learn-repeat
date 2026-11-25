@@ -8,7 +8,8 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 test("Phase D remains isolated to Stripe Test Mode and authorised accounts", async () => {
   const [config, payments] = await Promise.all([read("../src/services/stripe-config.ts"), read("../src/services/payments.ts")]);
   assert.match(payments, /paymentsEnabled = false/);
-  assert.match(config, /startsWith\("sk_test_"\)/);
+  assert.match(config, /startsWith\("rk_test_"\)/);
+  assert.match(config, /2026-11-18\.endive/);
   assert.match(config, /STRIPE_TEST_CHECKOUT_ENABLED/);
   assert.match(config, /STRIPE_TEST_ALLOWED_EMAILS/);
   assert.doesNotMatch(config, /sk_live_/);
@@ -22,6 +23,8 @@ test("the server owns the approved cart, prices and idempotency boundary", async
   assert.match(route, /Already licensed/);
   assert.match(route, /idempotencyKey/);
   assert.match(route, /adaptive_pricing: \{ enabled: true \}/);
+  assert.match(route, /origin_context: "web"/);
+  assert.match(route, /integration_identifier/);
   assert.match(route, /tax_behavior: "inclusive"/);
 });
 

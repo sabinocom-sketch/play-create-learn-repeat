@@ -5,7 +5,7 @@ import type Stripe from "stripe";
 import { getPool } from "@/db";
 import { getAuth } from "@/lib/auth";
 import { normalizeCart, validCheckoutIdempotencyKey } from "@/src/services/checkout-policy";
-import { automaticTaxEnabled, checkoutAccessFor, digitalProductTaxCode, getStripe, publicBaseUrl } from "@/src/services/stripe-config";
+import { automaticTaxEnabled, checkoutAccessFor, checkoutIntegrationIdentifier, digitalProductTaxCode, getStripe, invoiceCreationEnabled, publicBaseUrl } from "@/src/services/stripe-config";
 
 export const runtime = "nodejs";
 
@@ -128,6 +128,8 @@ export async function POST(request: Request) {
     const taxCode = digitalProductTaxCode();
     const params: Stripe.Checkout.SessionCreateParams = {
       mode: "payment",
+      origin_context: "web",
+      integration_identifier: checkoutIntegrationIdentifier(orderId),
       adaptive_pricing: { enabled: true },
       automatic_tax: { enabled: automaticTaxEnabled() },
       billing_address_collection: "required",
@@ -147,6 +149,7 @@ export async function POST(request: Request) {
       cancel_url: `${publicBaseUrl()}/checkout/cancelled`,
       metadata: { order_id: orderId, user_id: session.user.id },
       payment_intent_data: { metadata: { order_id: orderId, user_id: session.user.id } },
+      ...(invoiceCreationEnabled() ? { invoice_creation: { enabled: true, invoice_data: { metadata: { order_id: orderId } } } } : {}),
     };
     const checkout = await stripe.checkout.sessions.create(params, { idempotencyKey });
     if (checkout.livemode || !checkout.url) throw new Error("Stripe returned an invalid Test Mode Checkout Session.");
