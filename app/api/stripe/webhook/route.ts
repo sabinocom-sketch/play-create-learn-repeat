@@ -79,7 +79,10 @@ async function processPaymentIntent(client: PoolClient, intent: Stripe.PaymentIn
   // The Stripe account can also emit events for Invoicing or other integrations.
   // Only PaymentIntents explicitly linked to a platform order belong to this flow.
   if (!orderId) return;
-  const order = await client.query<{ total_minor: number; currency: string }>("select total_minor,currency from orders where id=$1", [orderId]);
+  // Lock orders before payments in every payment flow. Checkout Session and
+  // PaymentIntent events commonly arrive concurrently; a consistent lock
+  // order prevents an order -> payment / payment -> order deadlock.
+  const order = await client.query<{ total_minor: number; currency: string }>("select total_minor,currency from orders where id=$1 for update", [orderId]);
   if (!order.rows[0]) throw new Error(`Order ${orderId} does not exist.`);
   if (intent.amount !== order.rows[0].total_minor || intent.currency.toUpperCase() !== order.rows[0].currency) throw new Error("PaymentIntent does not match the order amount and currency.");
   let state: PaymentState = "processing";

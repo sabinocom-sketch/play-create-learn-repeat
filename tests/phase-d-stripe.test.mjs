@@ -47,6 +47,7 @@ test("webhooks reconcile money but do not grant Phase E licences", async () => {
   assert.match(route, /partially_refunded/);
   assert.match(route, /balanceTransactions\.retrieve/);
   assert.match(route, /processPaymentIntent\(client, intent, intent\.status/);
+  assert.match(route, /select total_minor,currency from orders where id=\$1 for update/);
   assert.doesNotMatch(route, /insert into licenses/i);
   assert.doesNotMatch(route, /from licenses/i);
 });
