@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 
 const events = [
   "checkout.session.completed",
@@ -22,8 +23,14 @@ const windows = process.platform === "win32";
 const child = spawn(
   windows ? (process.env.ComSpec ?? "cmd.exe") : "stripe",
   windows ? ["/d", "/s", "/c", "stripe", ...stripeArgs] : stripeArgs,
-  { env: process.env, stdio: "inherit" },
+  { env: process.env, stdio: ["inherit", "pipe", "pipe"] },
 );
+for (const [stream, destination] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
+  if (!stream) continue;
+  createInterface({ input: stream }).on("line", (line) => {
+    destination.write(`${line.replace(/whsec_[A-Za-z0-9]+/g, "whsec_[redacted]")}\n`);
+  });
+}
 child.on("exit", (code, signal) => {
   if (signal) process.kill(process.pid, signal);
   process.exitCode = code ?? 1;

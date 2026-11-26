@@ -33,7 +33,7 @@ async function updatePaymentState(client: PoolClient, providerPaymentId: string,
     [next, failureCode ?? null, current.rows[0].id],
   );
   if (next === "succeeded") await client.query("update orders set status='paid',updated_at=now() where id=$1 and status not in ('refunded','partially_refunded')", [current.rows[0].order_id]);
-  if (next === "failed" || next === "cancelled") await client.query("update orders set status=$1,updated_at=now() where id=$2 and status='pending_payment'", [next === "failed" ? "failed" : "cancelled", current.rows[0].order_id]);
+  if (next === "failed" || next === "cancelled") await client.query("update orders set status=$1::order_status,updated_at=now() where id=$2 and status='pending_payment'", [next === "failed" ? "failed" : "cancelled", current.rows[0].order_id]);
 }
 
 async function processCheckout(client: PoolClient, checkout: Stripe.Checkout.Session, eventType: string) {
@@ -95,12 +95,8 @@ async function processPaymentIntent(client: PoolClient, intent: Stripe.PaymentIn
   await updatePaymentState(client, intent.id, state, intent.last_payment_error?.code ?? null);
 }
 
-async function processCharge(client: PoolClient, stripe: Stripe, charge: Stripe.Charge) {
-  const paymentIntentId = objectId(charge.payment_intent);
-  if (!paymentIntentId) return;
-  let balance = typeof charge.balance_transaction === "object" ? charge.balance_transaction : null;
-  if (!balance && typeof charge.balance_transaction === "string") balance = await stripe.balanceTransactions.retrieve(charge.balance_transaction);
-  const updated = await client.query(
+async function updateChargeFinancials(client: PoolClient, charge: Stripe.Charge, balance: Stripe.BalanceTransaction | null, paymentIntentId: string) {
+  return client.query(
     `update payments set provider_charge_id=$1,provider_balance_transaction_id=coalesce($2,provider_balance_transaction_id),
        fee_minor=coalesce($3,fee_minor),net_minor=coalesce($4,net_minor),settlement_currency=coalesce($5,settlement_currency),
        exchange_rate=coalesce($6,exchange_rate),updated_at=now()
@@ -108,10 +104,20 @@ async function processCharge(client: PoolClient, stripe: Stripe, charge: Stripe.
     [charge.id, balance?.id ?? null, balance?.fee ?? null, balance?.net ?? null, balance?.currency?.toUpperCase() ?? null,
       balance?.exchange_rate?.toString() ?? null, paymentIntentId],
   );
+}
+
+async function processCharge(client: PoolClient, stripe: Stripe, charge: Stripe.Charge) {
+  const paymentIntentId = objectId(charge.payment_intent);
+  if (!paymentIntentId) return;
+  let balance = typeof charge.balance_transaction === "object" ? charge.balance_transaction : null;
+  if (!balance && typeof charge.balance_transaction === "string") balance = await stripe.balanceTransactions.retrieve(charge.balance_transaction);
+  let updated = await updateChargeFinancials(client, charge, balance, paymentIntentId);
   if (!updated.rowCount) {
     const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
     if (!intent.metadata.order_id) return;
-    throw new Error(`Charge ${charge.id} arrived before its payment record.`);
+    await processPaymentIntent(client, intent, intent.status === "succeeded" ? "payment_intent.succeeded" : "payment_intent.processing");
+    updated = await updateChargeFinancials(client, charge, balance, paymentIntentId);
+    if (!updated.rowCount) throw new Error(`Charge ${charge.id} could not be matched after PaymentIntent reconciliation.`);
   }
 }
 
@@ -135,8 +141,8 @@ async function processRefund(client: PoolClient, refund: Stripe.Refund) {
   const refunded = totals.rows[0].amount;
   if (refunded > 0) {
     const next = refunded >= payment.rows[0].amount_minor ? "refunded" : "partially_refunded";
-    await client.query("update payments set status=$1,updated_at=now() where id=$2", [next, payment.rows[0].id]);
-    await client.query("update orders set status=$1,updated_at=now() where id=$2", [next, payment.rows[0].order_id]);
+    await client.query("update payments set status=$1::payment_status,updated_at=now() where id=$2", [next, payment.rows[0].id]);
+    await client.query("update orders set status=$1::order_status,updated_at=now() where id=$2", [next, payment.rows[0].order_id]);
   }
 }
 

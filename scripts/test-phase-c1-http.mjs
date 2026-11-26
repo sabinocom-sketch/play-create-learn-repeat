@@ -128,7 +128,7 @@ async function createActor(label, skuId, skuCode, validSession) {
 }
 
 async function setLicense(id, status) {
-  await pool.query(`update licenses set status=$1::license_status,revoked_at=case when $1='revoked' then now() else null end,updated_at=now() where id=$2`, [status, id]);
+  await pool.query(`update licenses set status=$1::license_status,revoked_at=case when $1::text='revoked' then now() else null end,updated_at=now() where id=$2`, [status, id]);
 }
 
 async function cleanup() {

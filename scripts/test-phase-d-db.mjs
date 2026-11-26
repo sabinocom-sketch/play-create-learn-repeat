@@ -39,6 +39,10 @@ try {
     [orderId, `pi_${randomUUID()}`, `ch_${randomUUID()}`, `txn_${randomUUID()}`],
   );
   await client.query(
+    "update payments set status=$1::payment_status,paid_at=case when $1::text='succeeded' then coalesce(paid_at,now()) else paid_at end where id=$2",
+    ["succeeded", payment.rows[0].id],
+  );
+  await client.query(
     `insert into refunds(payment_id,provider,provider_refund_id,status,amount_minor,currency)
      values($1,'stripe',$2,'succeeded',100,'EUR')`,
     [payment.rows[0].id, `re_${randomUUID()}`],

@@ -17,6 +17,7 @@ const localRuntimeVars = {
   ALLOW_TEST_DATABASE: "true",
   BETTER_AUTH_URL: "http://127.0.0.1:5173",
   BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
+  STRIPE_TEST_ALLOWED_EMAILS: [process.env.STRIPE_TEST_ALLOWED_EMAILS, "phase-d-second@example.invalid"].filter(Boolean).join(","),
 };
 const devVarsPath = resolve(".dev.vars");
 const stripeVariableNames = [
@@ -28,7 +29,7 @@ const stripeVariableNames = [
   "STRIPE_INVOICE_CREATION_ENABLED",
   "STRIPE_TAX_CODE_DIGITAL_PRODUCTS",
 ];
-const localVariableNames = [...Object.keys(localRuntimeVars), ...stripeVariableNames];
+const localVariableNames = [...new Set([...Object.keys(localRuntimeVars), ...stripeVariableNames])];
 const localVariableSet = new Set(localVariableNames);
 const existingDevVars = existsSync(devVarsPath) ? readFileSync(devVarsPath, "utf8") : "";
 const retainedDevVars = existingDevVars.split(/\r?\n/).filter((line) => {
@@ -42,12 +43,13 @@ const localDevVars = localVariableNames.flatMap((name) => {
   return [`${name}=${value}`];
 });
 writeFileSync(devVarsPath, [...retainedDevVars, ...localDevVars].join("\n").replace(/^\n+/, "") + "\n");
+const databaseDir = join(process.env.LOCALAPPDATA ?? tmpdir(), "pclr", "phase-d-postgres-data");
 const database = new EmbeddedPostgres({
-  databaseDir: join(tmpdir(), "pclr-phase-d-postgres-data"),
+  databaseDir,
   user: "postgres",
   password: "phase-d-local-only",
   port,
-  persistent: false,
+  persistent: true,
   autoRehydrateSymlinks: true,
   onLog: () => undefined,
 });
@@ -58,7 +60,7 @@ const env = {
 const serve = process.argv.includes("--serve");
 
 try {
-  await database.initialise();
+  if (!existsSync(join(databaseDir, "PG_VERSION"))) await database.initialise();
   await database.start();
   for (const [command, args] of [
     [process.execPath, ["scripts/db/migrate.mjs"]],
