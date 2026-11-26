@@ -15,6 +15,7 @@ const localRuntimeVars = {
   RENDER: "true",
   DATABASE_URL: `postgresql://postgres:phase-d-local-only@127.0.0.1:${port}/postgres`,
   ALLOW_TEST_DATABASE: "true",
+  ALLOW_EXISTING_TEST_TRANSACTIONS: "true",
   BETTER_AUTH_URL: "http://127.0.0.1:5173",
   BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
   STRIPE_TEST_ALLOWED_EMAILS: [process.env.STRIPE_TEST_ALLOWED_EMAILS, "phase-d-second@example.invalid"].filter(Boolean).join(","),

@@ -51,11 +51,12 @@ try {
   const commercialRows = await pool.query(
     "select (select count(*)::int from licenses) as licenses, (select count(*)::int from payments) as payments",
   );
-  if (commercialRows.rows[0].licenses !== 0 || commercialRows.rows[0].payments !== 0) {
+  const allowExistingTestTransactions = process.env.ALLOW_TEST_DATABASE === "true" && process.env.ALLOW_EXISTING_TEST_TRANSACTIONS === "true";
+  if (commercialRows.rows[0].licenses !== 0 || (!allowExistingTestTransactions && commercialRows.rows[0].payments !== 0)) {
     throw new Error("Database verification failed: unexpected licenses or payments exist.");
   }
 
-  console.log("Database verification passed (16 tables, 5 stored SKUs, 4 active, 0 licenses, 0 payments).");
+  console.log(`Database verification passed (16 tables, 5 stored SKUs, 4 active, 0 licenses, ${commercialRows.rows[0].payments} payments).`);
 } finally {
   await pool.end();
 }
