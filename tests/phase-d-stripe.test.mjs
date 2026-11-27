@@ -23,6 +23,7 @@ test("the server owns the approved cart, prices and idempotency boundary", async
   assert.match(route, /Already licensed/);
   assert.match(route, /idempotencyKey/);
   assert.match(route, /Idempotency key was already used for a different cart/);
+  assert.match(route, /Checkout creation is already in progress/);
   assert.match(route, /adaptive_pricing: \{ enabled: true \}/);
   assert.match(route, /origin_context: "web"/);
   assert.match(route, /integration_identifier/);
