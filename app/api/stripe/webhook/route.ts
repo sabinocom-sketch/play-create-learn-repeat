@@ -29,7 +29,7 @@ async function updatePaymentState(client: PoolClient, providerPaymentId: string,
   if (!current.rows[0]) throw new Error(`Payment ${providerPaymentId} is not known yet.`);
   const next = monotonicPaymentState(current.rows[0].status, incoming);
   await client.query(
-    "update payments set status=$1::payment_status,failure_code=coalesce($2,failure_code),paid_at=case when $1::text='succeeded' then coalesce(paid_at,now()) else paid_at end,updated_at=now() where id=$3",
+    "update payments set status=$1::payment_status,failure_code=case when $1::text='succeeded' then null when $1::text='failed' then coalesce($2,failure_code) else failure_code end,paid_at=case when $1::text='succeeded' then coalesce(paid_at,now()) else paid_at end,updated_at=now() where id=$3",
     [next, failureCode ?? null, current.rows[0].id],
   );
   if (next === "succeeded") await client.query("update orders set status='paid',updated_at=now() where id=$1 and status not in ('refunded','partially_refunded')", [current.rows[0].order_id]);
