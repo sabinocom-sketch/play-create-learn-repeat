@@ -93,6 +93,18 @@ export const refunds = pgTable("refunds", {
   check("refunds_amount_positive", sql`${t.amountMinor} > 0`),
   index("refunds_payment_id_idx").on(t.paymentId),
 ]);
+export const disputes = pgTable("disputes", {
+  id: uuid("id").defaultRandom().primaryKey(), paymentId: uuid("payment_id").notNull().references(() => payments.id, { onDelete: "restrict" }),
+  provider: text("provider").notNull(), providerDisputeId: text("provider_dispute_id").notNull(), status: text("status").notNull(),
+  amountMinor: integer("amount_minor").notNull(), currency: char("currency", { length: 3 }).notNull(), reason: text("reason"),
+  evidenceDueBy: timestamp("evidence_due_by", { withTimezone: true }), providerCreatedAt: timestamp("provider_created_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }), ...timestamps,
+}, (t) => [
+  uniqueIndex("disputes_provider_dispute_uidx").on(t.provider, t.providerDisputeId),
+  check("disputes_amount_positive", sql`${t.amountMinor} > 0`),
+  index("disputes_payment_id_idx").on(t.paymentId),
+  index("disputes_status_idx").on(t.status),
+]);
 export const paymentEvents = pgTable("payment_events", {
   id: uuid("id").defaultRandom().primaryKey(), provider: text("provider").notNull(), providerEventId: text("provider_event_id").notNull(), eventType: text("event_type").notNull(),
   payload: jsonb("payload").$type<Record<string, unknown>>().notNull(), receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),

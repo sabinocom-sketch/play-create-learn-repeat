@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowRight, BookOpen, Check, ChevronRight, Gamepad2, Languages, Menu, Minus, Music2, Play, Plus, ShoppingBag, Sparkles, Trash2, X } from "lucide-react";
 import { products, type Product, type ProductId } from "@/src/data/products";
@@ -15,10 +15,11 @@ function ProductArt({product,large=false}:{product:Product;large?:boolean}) { if
 
 export default function Home(){
  const [locale,setLocale]=useState<Locale>("pt"),[view,setView]=useState<View>("home"),[selected,setSelected]=useState<ProductId|null>(null),[cart,setCart]=useState<Record<ProductId,number>>(emptyCart),[cartOpen,setCartOpen]=useState(false),[menuOpen,setMenuOpen]=useState(false),[toast,setToast]=useState(""),[checkingOut,setCheckingOut]=useState(false);
+ const cartLoaded=useRef(false);
  const t=copy[locale], count=Object.values(cart).reduce((a,b)=>a+b,0), total=products.reduce((s,p)=>s+p.price*cart[p.id],0), product=products.find(p=>p.id===selected);
  const name=(p:Product)=>locale==="pt"?p.namePt:p.nameEn, desc=(p:Product)=>locale==="pt"?p.descriptionPt:p.descriptionEn;
- useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem("pclr-cart-v1")??"null") as Partial<Record<ProductId,number>>|null;if(saved)setCart({...emptyCart,...Object.fromEntries(Object.entries(saved).map(([key,value])=>[key,value?1:0]))})}catch{}},[]);
- useEffect(()=>{localStorage.setItem("pclr-cart-v1",JSON.stringify(cart))},[cart]);
+ useEffect(()=>{const timeout=setTimeout(()=>{try{const saved=JSON.parse(localStorage.getItem("pclr-cart-v1")??"null") as Partial<Record<ProductId,number>>|null;if(saved)setCart({...emptyCart,...Object.fromEntries(Object.entries(saved).map(([key,value])=>[key,value?1:0]))})}catch{}finally{cartLoaded.current=true}},0);return()=>clearTimeout(timeout)},[]);
+ useEffect(()=>{if(cartLoaded.current)localStorage.setItem("pclr-cart-v1",JSON.stringify(cart))},[cart]);
  const add=(id:ProductId)=>{if(cart[id]){setToast(t.alreadyAdded)}else{setCart(c=>({...c,[id]:1}));setToast(t.added)}setTimeout(()=>setToast(""),2200)};
  const checkout=async()=>{if(checkingOut)return;setCheckingOut(true);try{const selectedSkus=products.filter(p=>cart[p.id]>0).map(p=>checkoutSkus[p.id]);const signature=selectedSkus.join("|");const storageKey=`pclr-checkout-key:${signature}`;let idempotencyKey=sessionStorage.getItem(storageKey);if(!idempotencyKey){idempotencyKey=crypto.randomUUID();sessionStorage.setItem(storageKey,idempotencyKey)}const response=await fetch("/api/checkout/session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({skus:selectedSkus,idempotencyKey})});const body=await response.json() as {url?:string;error?:string;resetIdempotencyKey?:boolean};if(body.resetIdempotencyKey)sessionStorage.removeItem(storageKey);if(!response.ok||!body.url)throw new Error(body.error??t.checkoutError);window.location.assign(body.url)}catch(error){setToast(error instanceof Error?error.message:t.checkoutError);setCheckingOut(false);setTimeout(()=>setToast(""),4200)}};
  const nav=(v:View)=>{setView(v);setSelected(null);setMenuOpen(false);window.scrollTo({top:0,behavior:"smooth"})};

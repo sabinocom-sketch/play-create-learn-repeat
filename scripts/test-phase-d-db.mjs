@@ -7,14 +7,14 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 })
 const client = await pool.connect();
 try {
   const tables = await client.query("select count(*)::int as count from pg_tables where schemaname='public'");
-  if (tables.rows[0].count !== 16) throw new Error(`Expected 16 tables after Phase D migration, found ${tables.rows[0].count}.`);
+  if (tables.rows[0].count !== 17) throw new Error(`Expected 17 tables after Phase D migration, found ${tables.rows[0].count}.`);
   const columns = await client.query(
     `select table_name,column_name from information_schema.columns
       where table_schema='public' and (table_name,column_name) in
       (('orders','checkout_expires_at'),('payments','presentment_amount_minor'),('payments','provider_balance_transaction_id'),
-       ('payment_events','event_created_at'),('payment_events','livemode'),('refunds','provider_refund_id'))`,
+       ('payment_events','event_created_at'),('payment_events','livemode'),('refunds','provider_refund_id'),('disputes','provider_dispute_id'))`,
   );
-  if (columns.rowCount !== 6) throw new Error("Phase D financial reconciliation columns are incomplete.");
+  if (columns.rowCount !== 7) throw new Error("Phase D financial reconciliation columns are incomplete.");
 
   await client.query("begin");
   const userId = `phase-d-${randomUUID()}`;
@@ -47,6 +47,11 @@ try {
      values($1,'stripe',$2,'succeeded',100,'EUR')`,
     [payment.rows[0].id, `re_${randomUUID()}`],
   );
+  await client.query(
+    `insert into disputes(payment_id,provider,provider_dispute_id,status,amount_minor,currency,reason)
+     values($1,'stripe',$2,'needs_response',100,'EUR','fraudulent')`,
+    [payment.rows[0].id, `dp_${randomUUID()}`],
+  );
   const eventId = `evt_${randomUUID()}`;
   await client.query(
     `insert into payment_events(provider,provider_event_id,event_type,payload,event_created_at,livemode,processed_at)
@@ -59,14 +64,14 @@ try {
     [eventId],
   );
   const counts = await client.query(
-    "select (select count(*)::int from refunds where payment_id=$1) refunds,(select count(*)::int from licenses where user_id=$2) licenses,(select count(*)::int from payment_events where provider_event_id=$3) events",
+    "select (select count(*)::int from refunds where payment_id=$1) refunds,(select count(*)::int from disputes where payment_id=$1) disputes,(select count(*)::int from licenses where user_id=$2) licenses,(select count(*)::int from payment_events where provider_event_id=$3) events",
     [payment.rows[0].id, userId, eventId],
   );
-  if (counts.rows[0].refunds !== 1 || counts.rows[0].licenses !== 0 || counts.rows[0].events !== 1) {
+  if (counts.rows[0].refunds !== 1 || counts.rows[0].disputes !== 1 || counts.rows[0].licenses !== 0 || counts.rows[0].events !== 1) {
     throw new Error(`Unexpected Phase D transactional state: ${JSON.stringify(counts.rows[0])}`);
   }
   await client.query("rollback");
-  console.log("Phase D PostgreSQL validation passed (16 tables, idempotent events, multi-currency reconciliation, partial refund, 0 licences). ");
+  console.log("Phase D PostgreSQL validation passed (17 tables, idempotent events, dispute reconciliation, multi-currency reconciliation, partial refund, 0 licences). ");
 } catch (error) {
   await client.query("rollback").catch(() => undefined);
   throw error;

@@ -8,7 +8,7 @@ const expected = new Map([
   ["MUSIC-L01-EN", { priceMinor: 100, publishable: false, active: false }],
 ]);
 const expectedTables = [
-  "account", "activity_progress", "audit_events", "license_events", "licenses",
+  "account", "activity_progress", "audit_events", "disputes", "license_events", "licenses",
   "order_items", "orders", "payment_events", "payments", "product_editions",
   "products", "refunds", "session", "skus", "user", "verification",
 ];
@@ -56,7 +56,7 @@ try {
     throw new Error("Database verification failed: unexpected licenses or payments exist.");
   }
 
-  console.log(`Database verification passed (16 tables, 5 stored SKUs, 4 active, 0 licenses, ${commercialRows.rows[0].payments} payments).`);
+  console.log(`Database verification passed (17 tables, 5 stored SKUs, 4 active, 0 licenses, ${commercialRows.rows[0].payments} payments).`);
 } finally {
   await pool.end();
 }

@@ -149,6 +149,31 @@ async function processRefund(client: PoolClient, refund: Stripe.Refund) {
   }
 }
 
+async function processDispute(client: PoolClient, dispute: Stripe.Dispute) {
+  const paymentIntentId = objectId(dispute.payment_intent);
+  const chargeId = objectId(dispute.charge);
+  const payment = await client.query<{ id: string; amount_minor: number; currency: string }>(
+    `select id,amount_minor,currency from payments
+      where provider='stripe' and (($1::text is not null and provider_payment_id=$1) or ($2::text is not null and provider_charge_id=$2)) for update`,
+    [paymentIntentId, chargeId],
+  );
+  if (!payment.rows[0]) throw new Error(`Dispute ${dispute.id} cannot be matched to a payment.`);
+  if (dispute.amount <= 0 || dispute.amount > payment.rows[0].amount_minor || dispute.currency.toUpperCase() !== payment.rows[0].currency) {
+    throw new Error(`Dispute ${dispute.id} does not match the payment amount and currency.`);
+  }
+  const final = ["won", "lost", "warning_closed"].includes(dispute.status);
+  await client.query(
+    `insert into disputes(payment_id,provider,provider_dispute_id,status,amount_minor,currency,reason,evidence_due_by,provider_created_at,closed_at)
+     values($1,'stripe',$2,$3,$4,$5,$6,case when $7::bigint is null then null else to_timestamp($7) end,to_timestamp($8),case when $9 then now() else null end)
+     on conflict(provider,provider_dispute_id) do update set
+       status=case when disputes.status in ('won','lost','warning_closed') then disputes.status else excluded.status end,
+       reason=coalesce(excluded.reason,disputes.reason),evidence_due_by=coalesce(excluded.evidence_due_by,disputes.evidence_due_by),
+       closed_at=case when disputes.status in ('won','lost','warning_closed') then disputes.closed_at else excluded.closed_at end,updated_at=now()`,
+    [payment.rows[0].id, dispute.id, dispute.status, dispute.amount, dispute.currency.toUpperCase(), dispute.reason ?? null,
+      dispute.evidence_details?.due_by ?? null, dispute.created, final],
+  );
+}
+
 async function processEvent(client: PoolClient, stripe: Stripe, event: Stripe.Event) {
   switch (event.type) {
     case "checkout.session.completed":
@@ -168,6 +193,10 @@ async function processEvent(client: PoolClient, stripe: Stripe, event: Stripe.Ev
     case "refund.updated":
     case "refund.failed":
       return processRefund(client, event.data.object);
+    case "charge.dispute.created":
+    case "charge.dispute.updated":
+    case "charge.dispute.closed":
+      return processDispute(client, event.data.object);
     default:
       return;
   }

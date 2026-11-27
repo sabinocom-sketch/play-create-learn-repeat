@@ -15,6 +15,9 @@ const events = [
   "refund.created",
   "refund.updated",
   "refund.failed",
+  "charge.dispute.created",
+  "charge.dispute.updated",
+  "charge.dispute.closed",
 ].join(",");
 const stripeArgs = process.env.STRIPE_LISTEN_HELP === "true"
   ? ["listen", "--help"]

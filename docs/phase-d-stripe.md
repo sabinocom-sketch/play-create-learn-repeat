@@ -29,7 +29,7 @@ Encaminhar eventos de Test Mode para `/api/stripe/webhook`. O endpoint valida a 
 
 Autenticar a CLI separadamente com `stripe login` e depois executar `npm run stripe:listen`. A CLI encaminha os eventos para a aplicação local em `127.0.0.1:5173` e não reutiliza a chave restrita da aplicação, evitando conceder-lhe `Debugging Tools Write`. Copiar o segredo `whsec_...` apresentado para `STRIPE_WEBHOOK_SECRET` em `.env.local`; nunca o enviar para o chat ou versionar.
 
-Eventos processados: Checkout Session concluída/expirada/assíncrona, estados de PaymentIntent, Charge para taxas e liquidação e Refund para reconciliação. Reembolsos são iniciados manualmente no painel Stripe; não existe endpoint nem botão público de reembolso.
+Eventos processados: Checkout Session concluída/expirada/assíncrona, estados de PaymentIntent, Charge para taxas e liquidação, Refund e o ciclo de contestações (`charge.dispute.created`, `updated` e `closed`). As contestações ficam associadas ao pagamento numa tabela financeira própria; eventos finais não regridem com entregas atrasadas e não existe revogação automática de licenças. Reembolsos são iniciados manualmente no painel Stripe; não existe endpoint nem botão público de reembolso.
 
 ## Moedas e impostos
 
