@@ -57,6 +57,15 @@ export async function POST(request: Request) {
     [session.user.id, idempotencyKey],
   );
   const stripe = getStripe();
+  if (existing.rows[0]) {
+    const priorItems = await pool.query<{ sku_code_snapshot: string }>(
+      "select sku_code_snapshot from order_items where order_id=$1 order by sku_code_snapshot",
+      [existing.rows[0].id],
+    );
+    const priorCart = priorItems.rows.map((row) => row.sku_code_snapshot).sort().join("|");
+    const requestedCart = [...skus].sort().join("|");
+    if (priorCart !== requestedCart) return jsonError("Idempotency key was already used for a different cart.", 409);
+  }
   if (existing.rows[0]?.provider_checkout_id) {
     const checkout = await stripe.checkout.sessions.retrieve(existing.rows[0].provider_checkout_id);
     if (checkout.livemode) return jsonError("Live-mode checkout is not permitted.", 500);
@@ -114,8 +123,12 @@ export async function POST(request: Request) {
     await client.query("commit");
   } catch (error) {
     await client.query("rollback");
-    const raced = await pool.query<{ provider_checkout_id: string | null }>("select provider_checkout_id from orders where idempotency_key=$1", [idempotencyKey]);
+    const raced = await pool.query<{ id: string; provider_checkout_id: string | null }>("select id,provider_checkout_id from orders where user_id=$1 and idempotency_key=$2", [session.user.id, idempotencyKey]);
     if (raced.rows[0]?.provider_checkout_id) {
+      const racedItems = await pool.query<{ sku_code_snapshot: string }>("select sku_code_snapshot from order_items where order_id=$1 order by sku_code_snapshot", [raced.rows[0].id]);
+      const racedCart = racedItems.rows.map((row) => row.sku_code_snapshot).sort().join("|");
+      const requestedCart = [...skus].sort().join("|");
+      if (racedCart !== requestedCart) return jsonError("Idempotency key was already used for a different cart.", 409);
       const checkout = await stripe.checkout.sessions.retrieve(raced.rows[0].provider_checkout_id);
       if (checkout.url) return NextResponse.json({ url: checkout.url, reused: true }, { headers: { "Cache-Control": "private, no-store" } });
     }

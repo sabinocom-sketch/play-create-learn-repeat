@@ -8,7 +8,8 @@ import { pathToFileURL } from "node:url";
 const root = process.env.PCLR_EMBEDDED_POSTGRES_ROOT ?? join(tmpdir(), "pclr-embedded-postgres-18.6");
 const moduleUrl = pathToFileURL(resolve(root, "node_modules/embedded-postgres/dist/index.js")).href;
 const { default: EmbeddedPostgres } = await import(moduleUrl);
-const port = 55439;
+const port = Number(process.env.PCLR_PHASE_D_PORT ?? "55439");
+if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("PCLR_PHASE_D_PORT must be a valid local TCP port.");
 const localEnvPath = resolve(".env.local");
 if (existsSync(localEnvPath)) process.loadEnvFile(localEnvPath);
 const localRuntimeVars = {
@@ -44,7 +45,10 @@ const localDevVars = localVariableNames.flatMap((name) => {
   return [`${name}=${value}`];
 });
 writeFileSync(devVarsPath, [...retainedDevVars, ...localDevVars].join("\n").replace(/^\n+/, "") + "\n");
-const databaseDir = join(process.env.LOCALAPPDATA ?? tmpdir(), "pclr", "phase-d-postgres-data");
+const localDataRoot = process.platform === "win32" && process.env.USERPROFILE
+  ? join(process.env.USERPROFILE, "AppData", "Local")
+  : (process.env.LOCALAPPDATA ?? tmpdir());
+const databaseDir = process.env.PCLR_PHASE_D_DATABASE_DIR ?? join(localDataRoot, "pclr", "phase-d-postgres-data");
 const database = new EmbeddedPostgres({
   databaseDir,
   user: "postgres",
@@ -52,7 +56,9 @@ const database = new EmbeddedPostgres({
   port,
   persistent: true,
   autoRehydrateSymlinks: true,
-  onLog: () => undefined,
+  onLog: (message) => {
+    if (/\b(?:FATAL|PANIC|ERROR)\b/.test(String(message))) process.stderr.write(`[postgres] ${String(message)}\n`);
+  },
 });
 const env = {
   ...process.env,

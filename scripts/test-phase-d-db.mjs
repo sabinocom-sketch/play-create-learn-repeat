@@ -59,8 +59,8 @@ try {
     [eventId],
   );
   const counts = await client.query(
-    "select (select count(*)::int from refunds) refunds,(select count(*)::int from licenses) licenses,(select count(*)::int from payment_events where provider_event_id=$1) events",
-    [eventId],
+    "select (select count(*)::int from refunds where payment_id=$1) refunds,(select count(*)::int from licenses where user_id=$2) licenses,(select count(*)::int from payment_events where provider_event_id=$3) events",
+    [payment.rows[0].id, userId, eventId],
   );
   if (counts.rows[0].refunds !== 1 || counts.rows[0].licenses !== 0 || counts.rows[0].events !== 1) {
     throw new Error(`Unexpected Phase D transactional state: ${JSON.stringify(counts.rows[0])}`);
