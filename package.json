@@ -81,6 +81,10 @@
   },
   "type": "module",
   "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
+    },
+    "fflate": "0.8.3",
     "miniflare": {
       "sharp": "0.35.5"
     }
