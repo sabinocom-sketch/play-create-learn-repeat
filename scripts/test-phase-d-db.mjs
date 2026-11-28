@@ -12,9 +12,10 @@ try {
     `select table_name,column_name from information_schema.columns
       where table_schema='public' and (table_name,column_name) in
       (('orders','checkout_expires_at'),('payments','presentment_amount_minor'),('payments','provider_balance_transaction_id'),
-       ('payment_events','event_created_at'),('payment_events','livemode'),('refunds','provider_refund_id'),('disputes','provider_dispute_id'))`,
+       ('payment_events','event_created_at'),('payment_events','livemode'),('refunds','provider_refund_id'),('disputes','provider_dispute_id'),
+       ('payments','provider_invoice_id'))`,
   );
-  if (columns.rowCount !== 7) throw new Error("Phase D financial reconciliation columns are incomplete.");
+  if (columns.rowCount !== 8) throw new Error("Phase D financial reconciliation columns are incomplete.");
 
   await client.query("begin");
   const userId = `phase-d-${randomUUID()}`;
@@ -34,9 +35,9 @@ try {
   );
   const payment = await client.query(
     `insert into payments(order_id,provider,provider_payment_id,status,amount_minor,currency,presentment_amount_minor,presentment_currency,
-      provider_charge_id,provider_balance_transaction_id,fee_minor,net_minor,settlement_currency,exchange_rate)
-     values($1,'stripe',$2,'succeeded',200,'EUR',219,'USD',$3,$4,30,170,'EUR',1.095) returning id`,
-    [orderId, `pi_${randomUUID()}`, `ch_${randomUUID()}`, `txn_${randomUUID()}`],
+      provider_invoice_id,provider_charge_id,provider_balance_transaction_id,fee_minor,net_minor,settlement_currency,exchange_rate)
+     values($1,'stripe',$2,'succeeded',200,'EUR',219,'USD',$3,$4,$5,30,170,'EUR',1.095) returning id`,
+    [orderId, `pi_${randomUUID()}`, `in_${randomUUID()}`, `ch_${randomUUID()}`, `txn_${randomUUID()}`],
   );
   await client.query(
     "update payments set status=$1::payment_status,paid_at=case when $1::text='succeeded' then coalesce(paid_at,now()) else paid_at end where id=$2",

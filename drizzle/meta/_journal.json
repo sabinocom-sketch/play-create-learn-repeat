@@ -22,6 +22,13 @@
       "when": 1795815103498,
       "tag": "0002_curious_random",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795875369076,
+      "tag": "0003_majestic_korvac",
+      "breakpoints": true
     }
   ]
 }

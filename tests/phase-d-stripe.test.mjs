@@ -48,6 +48,7 @@ test("webhooks reconcile money but do not grant Phase E licences", async () => {
   assert.match(route, /on conflict\(provider,provider_event_id\) do nothing/);
   assert.match(route, /partially_refunded/);
   assert.match(route, /balanceTransactions\.retrieve/);
+  assert.match(route, /provider_invoice_id=coalesce\(excluded\.provider_invoice_id,payments\.provider_invoice_id\)/);
   assert.match(route, /processPaymentIntent\(client, intent, intent\.status/);
   assert.match(route, /select total_minor,currency from orders where id=\$1 for update/);
   assert.match(route, /when \$1::text='succeeded' then null when \$1::text='failed'/);
@@ -59,7 +60,7 @@ test("webhooks reconcile money but do not grant Phase E licences", async () => {
 });
 
 test("the additive migration preserves financial reconciliation fields", async () => {
-  const [migration, disputes] = await Promise.all([read("../drizzle/0001_harsh_ben_parker.sql"), read("../drizzle/0002_curious_random.sql")]);
+  const [migration, disputes, invoices] = await Promise.all([read("../drizzle/0001_harsh_ben_parker.sql"), read("../drizzle/0002_curious_random.sql"), read("../drizzle/0003_majestic_korvac.sql")]);
   assert.match(migration, /CREATE TABLE "refunds"/);
   assert.match(migration, /presentment_amount_minor/);
   assert.match(migration, /provider_balance_transaction_id/);
@@ -68,6 +69,8 @@ test("the additive migration preserves financial reconciliation fields", async (
   assert.match(disputes, /CREATE TABLE "disputes"/);
   assert.match(disputes, /disputes_provider_dispute_uidx/);
   assert.doesNotMatch(disputes, /DROP TABLE|DROP COLUMN|TRUNCATE/i);
+  assert.match(invoices, /provider_invoice_id/);
+  assert.doesNotMatch(invoices, /DROP TABLE|DROP COLUMN|TRUNCATE/i);
 });
 
 test("the local Stripe listener includes dispute lifecycle events", async () => {

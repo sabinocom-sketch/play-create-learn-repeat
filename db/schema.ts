@@ -69,6 +69,7 @@ export const payments = pgTable("payments", {
   id: uuid("id").defaultRandom().primaryKey(), orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "restrict" }),
   provider: text("provider").notNull(), providerPaymentId: text("provider_payment_id").notNull(), status: paymentStatus("status").default("pending").notNull(),
   amountMinor: integer("amount_minor").notNull(), currency: char("currency", { length: 3 }).notNull(),
+  providerInvoiceId: text("provider_invoice_id").unique(),
   presentmentAmountMinor: integer("presentment_amount_minor"), presentmentCurrency: char("presentment_currency", { length: 3 }),
   taxAmountMinor: integer("tax_amount_minor"), customerCountry: char("customer_country", { length: 2 }),
   providerChargeId: text("provider_charge_id").unique(), providerBalanceTransactionId: text("provider_balance_transaction_id").unique(),

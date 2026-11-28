@@ -21,6 +21,8 @@ Definir no ambiente local de teste:
 - `STRIPE_TAX_CODE_DIGITAL_PRODUCTS`: código fiscal aplicável aos conteúdos digitais quando o cálculo automático estiver ativo.
 - `STRIPE_INVOICE_CREATION_ENABLED`: cria uma fatura paga para compras únicas apenas depois de configurar e validar os dados de faturação no sandbox.
 
+Quando a criação de faturas estiver ativa, a chave restrita usada em validações operacionais precisa de `Invoices: Read`. O webhook guarda o identificador da fatura no pagamento local para permitir reconciliação sem depender de dados pessoais ou do PDF.
+
 Não é necessária uma chave publicável: a sessão é criada no servidor e o navegador é redirecionado para a página alojada pelo Stripe.
 
 ## Webhook local
@@ -34,3 +36,5 @@ Eventos processados: Checkout Session concluída/expirada/assíncrona, estados d
 ## Moedas e impostos
 
 Os preços base e as encomendas permanecem em EUR, com `tax_behavior=inclusive`. O Adaptive Pricing do Stripe pode apresentar e cobrar moeda local elegível. Os valores de apresentação são guardados separadamente dos valores base e de liquidação. A ativação de Stripe Tax depende da configuração fiscal e não substitui aconselhamento, faturação ou obrigações legais. Enquanto o estado de Stripe Tax estiver `pending`, `STRIPE_AUTOMATIC_TAX_ENABLED` deve permanecer `false`.
+
+Antes de usar a fatura do Stripe como documento fiscal entregue ao cliente, validar no sandbox que o PDF apresenta o pagamento como liquidado, discrimina corretamente o IVA e contém a identificação fiscal completa do vendedor. A simples criação de uma fatura paga pela API não prova estes requisitos.

@@ -57,18 +57,20 @@ async function processCheckout(client: PoolClient, checkout: Stripe.Checkout.Ses
   if (!paymentIntentId) throw new Error("Completed Checkout Session has no PaymentIntent.");
 
   const succeeded = checkout.payment_status === "paid" || eventType === "checkout.session.async_payment_succeeded";
+  const invoiceId = objectId(checkout.invoice);
   const presentment = (checkout as Stripe.Checkout.Session & { presentment_details?: { presentment_amount?: number; presentment_currency?: string } }).presentment_details;
   const country = checkout.customer_details?.address?.country ?? null;
   const tax = checkout.total_details?.amount_tax ?? null;
   await client.query(
-    `insert into payments(order_id,provider,provider_payment_id,status,amount_minor,currency,presentment_amount_minor,presentment_currency,tax_amount_minor,customer_country,paid_at)
-     values($1,'stripe',$2,$3::payment_status,$4,$5,$6,$7,$8,$9,case when $3::text='succeeded' then now() else null end)
+    `insert into payments(order_id,provider,provider_payment_id,status,amount_minor,currency,provider_invoice_id,presentment_amount_minor,presentment_currency,tax_amount_minor,customer_country,paid_at)
+     values($1,'stripe',$2,$3::payment_status,$4,$5,$6,$7,$8,$9,$10,case when $3::text='succeeded' then now() else null end)
      on conflict(provider,provider_payment_id) do update set
+       provider_invoice_id=coalesce(excluded.provider_invoice_id,payments.provider_invoice_id),
        presentment_amount_minor=coalesce(excluded.presentment_amount_minor,payments.presentment_amount_minor),
        presentment_currency=coalesce(excluded.presentment_currency,payments.presentment_currency),
        tax_amount_minor=coalesce(excluded.tax_amount_minor,payments.tax_amount_minor),
        customer_country=coalesce(excluded.customer_country,payments.customer_country),updated_at=now()`,
-    [orderId, paymentIntentId, succeeded ? "succeeded" : "processing", order.rows[0].total_minor, order.rows[0].currency,
+    [orderId, paymentIntentId, succeeded ? "succeeded" : "processing", order.rows[0].total_minor, order.rows[0].currency, invoiceId,
       presentment?.presentment_amount ?? null, presentment?.presentment_currency?.toUpperCase() ?? null, tax, country],
   );
   await updatePaymentState(client, paymentIntentId, succeeded ? "succeeded" : "processing");
