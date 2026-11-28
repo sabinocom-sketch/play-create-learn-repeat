@@ -139,7 +139,10 @@ async function processRefund(client: PoolClient, refund: Stripe.Refund) {
   await client.query(
     `insert into refunds(payment_id,provider,provider_refund_id,status,amount_minor,currency,reason,failure_reason,provider_created_at)
      values($1,'stripe',$2,$3,$4,$5,$6,$7,to_timestamp($8))
-     on conflict(provider,provider_refund_id) do update set status=excluded.status,failure_reason=excluded.failure_reason,updated_at=now()`,
+     on conflict(provider,provider_refund_id) do update set
+       status=case when refunds.status in ('succeeded','failed','cancelled') then refunds.status else excluded.status end,
+       failure_reason=case when refunds.status in ('succeeded','failed','cancelled') then refunds.failure_reason else coalesce(excluded.failure_reason,refunds.failure_reason) end,
+       updated_at=now()`,
     [payment.rows[0].id, refund.id, status, refund.amount, refund.currency.toUpperCase(), refund.reason ?? null, refund.failure_reason ?? null, refund.created],
   );
   const totals = await client.query<{ amount: number }>("select coalesce(sum(amount_minor),0)::int as amount from refunds where payment_id=$1 and status='succeeded'", [payment.rows[0].id]);
