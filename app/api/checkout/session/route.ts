@@ -5,7 +5,7 @@ import type Stripe from "stripe";
 import { getPool } from "@/db";
 import { getAuth } from "@/lib/auth";
 import { normalizeCart, validCheckoutIdempotencyKey } from "@/src/services/checkout-policy";
-import { automaticTaxEnabled, checkoutAccessFor, checkoutIntegrationIdentifier, digitalProductTaxCode, getStripe, invoiceCreationEnabled, publicBaseUrl } from "@/src/services/stripe-config";
+import { automaticTaxEnabled, checkoutAccessFor, checkoutIntegrationIdentifier, digitalProductTaxCode, getStripe, invoiceCreationEnabled, publicBaseUrl, testLicenseGrantEnabled } from "@/src/services/stripe-config";
 
 export const runtime = "nodejs";
 
@@ -110,9 +110,9 @@ export async function POST(request: Request) {
       await client.query("update orders set status='pending_payment',updated_at=now() where id=$1 and status='failed'", [orderId]);
     } else {
       await client.query(
-        `insert into orders(id,order_number,user_id,status,currency,subtotal_minor,total_minor,provider,idempotency_key)
-         values($1,$2,$3,'pending_payment','EUR',$4,$4,'stripe',$5)`,
-        [orderId, orderNumber, session.user.id, total, idempotencyKey],
+        `insert into orders(id,order_number,user_id,status,currency,subtotal_minor,total_minor,provider,idempotency_key,license_grant_eligible)
+         values($1,$2,$3,'pending_payment','EUR',$4,$4,'stripe',$5,$6)`,
+        [orderId, orderNumber, session.user.id, total, idempotencyKey, testLicenseGrantEnabled()],
       );
       for (const row of ordered) {
         await client.query(

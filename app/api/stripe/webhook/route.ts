@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import type Stripe from "stripe";
 import { getPool } from "@/db";
 import { monotonicPaymentState, type PaymentState } from "@/src/services/checkout-policy";
+import { grantOrderLicenses, markPartialRefundReview, restoreDisputeGrants, transitionPaymentGrants } from "@/src/services/license-grants";
 import { getStripe, requireWebhookSecret } from "@/src/services/stripe-config";
 
 export const runtime = "nodejs";
@@ -36,12 +37,13 @@ async function updatePaymentState(client: PoolClient, providerPaymentId: string,
   if (next === "failed" || next === "cancelled") await client.query("update orders set status=$1::order_status,updated_at=now() where id=$2 and status='pending_payment'", [next === "failed" ? "failed" : "cancelled", current.rows[0].order_id]);
 }
 
-async function processCheckout(client: PoolClient, checkout: Stripe.Checkout.Session, eventType: string) {
+async function processCheckout(client: PoolClient, checkout: Stripe.Checkout.Session, eventType: string, providerEventId: string) {
   const orderId = checkout.metadata?.order_id ?? checkout.client_reference_id;
   const paymentIntentId = objectId(checkout.payment_intent);
   if (!orderId) throw new Error("Checkout Session has no order reference.");
-  const order = await client.query<{ id: string; total_minor: number; currency: string }>("select id,total_minor,currency from orders where id=$1 for update", [orderId]);
+  const order = await client.query<{ id: string; user_id: string; total_minor: number; currency: string }>("select id,user_id,total_minor,currency from orders where id=$1 for update", [orderId]);
   if (!order.rows[0]) throw new Error(`Order ${orderId} does not exist.`);
+  if (checkout.metadata?.user_id && checkout.metadata.user_id !== order.rows[0].user_id) throw new Error("Stripe buyer does not match the server-side order owner.");
   if (checkout.amount_total !== null && checkout.amount_total !== order.rows[0].total_minor) throw new Error("Stripe amount does not match the server-side order total.");
   if (checkout.currency && checkout.currency.toUpperCase() !== order.rows[0].currency) throw new Error("Stripe currency does not match the server-side order currency.");
 
@@ -74,6 +76,11 @@ async function processCheckout(client: PoolClient, checkout: Stripe.Checkout.Ses
       presentment?.presentment_amount ?? null, presentment?.presentment_currency?.toUpperCase() ?? null, tax, country],
   );
   await updatePaymentState(client, paymentIntentId, succeeded ? "succeeded" : "processing");
+  if (succeeded) {
+    const payment = await client.query<{ id: string }>("select id from payments where provider='stripe' and provider_payment_id=$1", [paymentIntentId]);
+    if (!payment.rows[0]) throw new Error(`Payment ${paymentIntentId} was not persisted.`);
+    await grantOrderLicenses(client, orderId, payment.rows[0].id, providerEventId);
+  }
 }
 
 async function processPaymentIntent(client: PoolClient, intent: Stripe.PaymentIntent, eventType: string) {
@@ -111,6 +118,21 @@ async function updateChargeFinancials(client: PoolClient, charge: Stripe.Charge,
   );
 }
 
+async function lockOrderAndPaymentByProviderReference(client: PoolClient, paymentIntentId: string | null, chargeId: string | null) {
+  const candidate = await client.query<{ id: string; order_id: string }>(
+    `select id,order_id from payments
+      where provider='stripe' and (($1::text is not null and provider_payment_id=$1) or ($2::text is not null and provider_charge_id=$2))`,
+    [paymentIntentId, chargeId],
+  );
+  if (!candidate.rows[0]) return null;
+  await client.query("select id from orders where id=$1 for update", [candidate.rows[0].order_id]);
+  const payment = await client.query<{ id: string; order_id: string; amount_minor: number; currency: string; status: string }>(
+    "select id,order_id,amount_minor,currency,status from payments where id=$1 for update",
+    [candidate.rows[0].id],
+  );
+  return payment.rows[0] ?? null;
+}
+
 async function processCharge(client: PoolClient, stripe: Stripe, charge: Stripe.Charge) {
   const paymentIntentId = objectId(charge.payment_intent);
   if (!paymentIntentId) return;
@@ -126,15 +148,11 @@ async function processCharge(client: PoolClient, stripe: Stripe, charge: Stripe.
   }
 }
 
-async function processRefund(client: PoolClient, refund: Stripe.Refund) {
+async function processRefund(client: PoolClient, refund: Stripe.Refund, providerEventId: string) {
   const paymentIntentId = objectId(refund.payment_intent);
   const chargeId = objectId(refund.charge);
-  const payment = await client.query<{ id: string; order_id: string; amount_minor: number }>(
-    `select id,order_id,amount_minor from payments
-      where provider='stripe' and (($1::text is not null and provider_payment_id=$1) or ($2::text is not null and provider_charge_id=$2)) for update`,
-    [paymentIntentId, chargeId],
-  );
-  if (!payment.rows[0]) throw new Error(`Refund ${refund.id} cannot be matched to a payment.`);
+  const payment = await lockOrderAndPaymentByProviderReference(client, paymentIntentId, chargeId);
+  if (!payment) throw new Error(`Refund ${refund.id} cannot be matched to a payment.`);
   const status = refund.status === "succeeded" ? "succeeded" : refund.status === "failed" ? "failed" : refund.status === "canceled" ? "cancelled" : "pending";
   await client.query(
     `insert into refunds(payment_id,provider,provider_refund_id,status,amount_minor,currency,reason,failure_reason,provider_created_at)
@@ -143,27 +161,25 @@ async function processRefund(client: PoolClient, refund: Stripe.Refund) {
        status=case when refunds.status in ('succeeded','failed','cancelled') then refunds.status else excluded.status end,
        failure_reason=case when refunds.status in ('succeeded','failed','cancelled') then refunds.failure_reason else coalesce(excluded.failure_reason,refunds.failure_reason) end,
        updated_at=now()`,
-    [payment.rows[0].id, refund.id, status, refund.amount, refund.currency.toUpperCase(), refund.reason ?? null, refund.failure_reason ?? null, refund.created],
+    [payment.id, refund.id, status, refund.amount, refund.currency.toUpperCase(), refund.reason ?? null, refund.failure_reason ?? null, refund.created],
   );
-  const totals = await client.query<{ amount: number }>("select coalesce(sum(amount_minor),0)::int as amount from refunds where payment_id=$1 and status='succeeded'", [payment.rows[0].id]);
+  const totals = await client.query<{ amount: number }>("select coalesce(sum(amount_minor),0)::int as amount from refunds where payment_id=$1 and status='succeeded'", [payment.id]);
   const refunded = totals.rows[0].amount;
   if (refunded > 0) {
-    const next = refunded >= payment.rows[0].amount_minor ? "refunded" : "partially_refunded";
-    await client.query("update payments set status=$1::payment_status,updated_at=now() where id=$2", [next, payment.rows[0].id]);
-    await client.query("update orders set status=$1::order_status,updated_at=now() where id=$2", [next, payment.rows[0].order_id]);
+    const next = refunded >= payment.amount_minor ? "refunded" : "partially_refunded";
+    await client.query("update payments set status=$1::payment_status,updated_at=now() where id=$2", [next, payment.id]);
+    await client.query("update orders set status=$1::order_status,license_review_required=$2,updated_at=now() where id=$3", [next, next === "partially_refunded", payment.order_id]);
+    if (next === "refunded") await transitionPaymentGrants(client, payment.id, "refunded", providerEventId, "Stripe payment fully refunded");
+    else await markPartialRefundReview(client, payment.order_id);
   }
 }
 
-async function processDispute(client: PoolClient, dispute: Stripe.Dispute) {
+async function processDispute(client: PoolClient, dispute: Stripe.Dispute, providerEventId: string) {
   const paymentIntentId = objectId(dispute.payment_intent);
   const chargeId = objectId(dispute.charge);
-  const payment = await client.query<{ id: string; amount_minor: number; currency: string }>(
-    `select id,amount_minor,currency from payments
-      where provider='stripe' and (($1::text is not null and provider_payment_id=$1) or ($2::text is not null and provider_charge_id=$2)) for update`,
-    [paymentIntentId, chargeId],
-  );
-  if (!payment.rows[0]) throw new Error(`Dispute ${dispute.id} cannot be matched to a payment.`);
-  if (dispute.amount <= 0 || dispute.amount > payment.rows[0].amount_minor || dispute.currency.toUpperCase() !== payment.rows[0].currency) {
+  const payment = await lockOrderAndPaymentByProviderReference(client, paymentIntentId, chargeId);
+  if (!payment) throw new Error(`Dispute ${dispute.id} cannot be matched to a payment.`);
+  if (dispute.amount <= 0 || dispute.amount > payment.amount_minor || dispute.currency.toUpperCase() !== payment.currency) {
     throw new Error(`Dispute ${dispute.id} does not match the payment amount and currency.`);
   }
   const final = ["won", "lost", "warning_closed"].includes(dispute.status);
@@ -174,9 +190,14 @@ async function processDispute(client: PoolClient, dispute: Stripe.Dispute) {
        status=case when disputes.status in ('won','lost','warning_closed') then disputes.status else excluded.status end,
        reason=coalesce(excluded.reason,disputes.reason),evidence_due_by=coalesce(excluded.evidence_due_by,disputes.evidence_due_by),
        closed_at=case when disputes.status in ('won','lost','warning_closed') then disputes.closed_at else excluded.closed_at end,updated_at=now()`,
-    [payment.rows[0].id, dispute.id, dispute.status, dispute.amount, dispute.currency.toUpperCase(), dispute.reason ?? null,
+    [payment.id, dispute.id, dispute.status, dispute.amount, dispute.currency.toUpperCase(), dispute.reason ?? null,
       dispute.evidence_details?.due_by ?? null, dispute.created, final],
   );
+  const persisted = await client.query<{ status: string }>("select status from disputes where provider='stripe' and provider_dispute_id=$1", [dispute.id]);
+  const effectiveStatus = persisted.rows[0]?.status ?? dispute.status;
+  if (effectiveStatus === "lost") await transitionPaymentGrants(client, payment.id, "revoked", providerEventId, "Stripe dispute lost");
+  else if (effectiveStatus === "won" || effectiveStatus === "warning_closed") await restoreDisputeGrants(client, payment.id, providerEventId);
+  else await transitionPaymentGrants(client, payment.id, "suspended", providerEventId, "Stripe dispute open");
 }
 
 async function processEvent(client: PoolClient, stripe: Stripe, event: Stripe.Event) {
@@ -185,7 +206,7 @@ async function processEvent(client: PoolClient, stripe: Stripe, event: Stripe.Ev
     case "checkout.session.async_payment_succeeded":
     case "checkout.session.async_payment_failed":
     case "checkout.session.expired":
-      return processCheckout(client, event.data.object, event.type);
+      return processCheckout(client, event.data.object, event.type, event.id);
     case "payment_intent.processing":
     case "payment_intent.succeeded":
     case "payment_intent.payment_failed":
@@ -197,11 +218,11 @@ async function processEvent(client: PoolClient, stripe: Stripe, event: Stripe.Ev
     case "refund.created":
     case "refund.updated":
     case "refund.failed":
-      return processRefund(client, event.data.object);
+      return processRefund(client, event.data.object, event.id);
     case "charge.dispute.created":
     case "charge.dispute.updated":
     case "charge.dispute.closed":
-      return processDispute(client, event.data.object);
+      return processDispute(client, event.data.object, event.id);
     default:
       return;
   }
@@ -221,39 +242,53 @@ export async function POST(request: Request) {
   if (event.livemode) return NextResponse.json({ error: "Live-mode events are not accepted during Phase D." }, { status: 400 });
 
   const pool = getPool();
-  const inserted = await pool.query(
-    `insert into payment_events(provider,provider_event_id,event_type,payload,event_created_at,livemode)
-     values('stripe',$1,$2,$3,to_timestamp($4),false) on conflict(provider,provider_event_id) do nothing returning id`,
-    [event.id, event.type, eventSummary(event), event.created],
-  );
-  if (!inserted.rowCount) {
-    const previous = await pool.query<{ processed_at: Date | null; processing_error: string | null }>(
-      "select processed_at,processing_error from payment_events where provider='stripe' and provider_event_id=$1",
-      [event.id],
-    );
-    if (previous.rows[0]?.processed_at || !previous.rows[0]?.processing_error) {
-      return NextResponse.json({ received: true, duplicate: true });
+  const summary = eventSummary(event);
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query(
+        `insert into payment_events(provider,provider_event_id,event_type,payload,event_created_at,livemode)
+         values('stripe',$1,$2,$3,to_timestamp($4),false) on conflict(provider,provider_event_id) do nothing`,
+        [event.id, event.type, summary, event.created],
+      );
+      const claimed = await client.query<{ processed_at: Date | null }>(
+        "select processed_at from payment_events where provider='stripe' and provider_event_id=$1 for update",
+        [event.id],
+      );
+      if (claimed.rows[0]?.processed_at) {
+        await client.query("commit");
+        return NextResponse.json({ received: true, duplicate: true });
+      }
+      await processEvent(client, stripe, event);
+      await client.query(
+        "insert into audit_events(event_type,subject_type,subject_id,metadata) values('stripe_webhook_processed','stripe_event',$1,$2)",
+        [event.id, { type: event.type, attempt }],
+      );
+      await client.query(
+        "update payment_events set processed_at=now(),processing_error=null where provider='stripe' and provider_event_id=$1",
+        [event.id],
+      );
+      await client.query("commit");
+      return NextResponse.json({ received: true });
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined);
+      const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
+      if ((code === "40P01" || code === "40001") && attempt < maxAttempts) continue;
+      const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown webhook processing error";
+      await pool.query(
+        `insert into payment_events(provider,provider_event_id,event_type,payload,event_created_at,livemode,processing_error)
+         values('stripe',$1,$2,$3,to_timestamp($4),false,$5)
+         on conflict(provider,provider_event_id) do update set processing_error=excluded.processing_error
+         where payment_events.processed_at is null`,
+        [event.id, event.type, summary, event.created, message],
+      );
+      console.error("Stripe webhook processing failed", { eventId: event.id, type: event.type, attempt, error: message });
+      return NextResponse.json({ error: "Webhook processing failed." }, { status: 500 });
+    } finally {
+      client.release();
     }
   }
-
-  const client = await pool.connect();
-  try {
-    await client.query("begin");
-    await processEvent(client, stripe, event);
-    await client.query(
-      "insert into audit_events(event_type,subject_type,subject_id,metadata) values('stripe_webhook_processed','stripe_event',$1,$2)",
-      [event.id, { type: event.type }],
-    );
-    await client.query("update payment_events set processed_at=now(),processing_error=null where provider_event_id=$1", [event.id]);
-    await client.query("commit");
-    return NextResponse.json({ received: true });
-  } catch (error) {
-    await client.query("rollback");
-    const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown webhook processing error";
-    await pool.query("update payment_events set processing_error=$1 where provider_event_id=$2", [message, event.id]);
-    console.error("Stripe webhook processing failed", { eventId: event.id, type: event.type, error: message });
-    return NextResponse.json({ error: "Webhook processing failed." }, { status: 500 });
-  } finally {
-    client.release();
-  }
+  return NextResponse.json({ error: "Webhook processing failed." }, { status: 500 });
 }

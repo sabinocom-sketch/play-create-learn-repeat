@@ -1,0 +1,2 @@
+ALTER TABLE "license_grant_events" ADD COLUMN "sequence" integer NOT NULL GENERATED ALWAYS AS IDENTITY (sequence name "license_grant_events_sequence_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1);--> statement-breakpoint
+CREATE UNIQUE INDEX "license_grant_events_sequence_uidx" ON "license_grant_events" USING btree ("sequence");

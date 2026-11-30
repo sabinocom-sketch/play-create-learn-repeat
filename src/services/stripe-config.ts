@@ -38,6 +38,14 @@ export function invoiceCreationEnabled(): boolean {
   return process.env.STRIPE_INVOICE_CREATION_ENABLED === "true";
 }
 
+export function testLicenseGrantEnabled(): boolean {
+  return process.env.STRIPE_TEST_LICENSE_GRANT_ENABLED === "true";
+}
+
+export function licenseFulfillmentPaused(): boolean {
+  return process.env.STRIPE_TEST_LICENSE_FULFILLMENT_PAUSED === "true";
+}
+
 export function checkoutIntegrationIdentifier(orderId: string): string {
   const letters = orderId.toLowerCase().replace(/[^0-9a-f]/g, "").slice(0, 8)
     .replace(/[0-9a-f]/g, (value) => String.fromCharCode(97 + Number.parseInt(value, 16)));

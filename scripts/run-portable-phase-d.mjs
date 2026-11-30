@@ -29,6 +29,7 @@ const stripeVariableNames = [
   "STRIPE_TEST_ALLOWED_EMAILS",
   "STRIPE_AUTOMATIC_TAX_ENABLED",
   "STRIPE_INVOICE_CREATION_ENABLED",
+  "STRIPE_TEST_LICENSE_GRANT_ENABLED",
   "STRIPE_TAX_CODE_DIGITAL_PRODUCTS",
 ];
 const localVariableNames = [...new Set([...Object.keys(localRuntimeVars), ...stripeVariableNames])];
@@ -65,6 +66,8 @@ const env = {
   ...localRuntimeVars,
 };
 const serve = process.argv.includes("--serve");
+let runError;
+let stopTimedOut = false;
 
 try {
   if (!existsSync(join(databaseDir, "PG_VERSION"))) await database.initialise();
@@ -74,6 +77,9 @@ try {
     [process.execPath, ["scripts/db/seed.mjs"]],
     [process.execPath, ["scripts/db/verify.mjs"]],
     [process.execPath, ["scripts/test-phase-d-db.mjs"]],
+    [process.execPath, ["scripts/test-phase-e-db.mjs"]],
+    [process.execPath, ["scripts/test-phase-e-recovery.mjs"]],
+    [process.execPath, ["scripts/test-phase-e-concurrency.mjs"]],
   ]) {
     const result = spawnSync(command, args, { cwd: process.cwd(), env, encoding: "utf8" });
     process.stdout.write(result.stdout);
@@ -96,6 +102,22 @@ try {
       });
     });
   }
+} catch (error) {
+  runError = error;
 } finally {
-  await database.stop().catch(() => undefined);
+  const stopped = await Promise.race([
+    database.stop().then(() => true).catch(() => false),
+    new Promise((resolvePromise) => setTimeout(() => resolvePromise(false), 10_000)),
+  ]);
+  if (!stopped) {
+    stopTimedOut = true;
+    const pgCtl = join(root, "node_modules", "@embedded-postgres", "windows-x64", "native", "bin", process.platform === "win32" ? "pg_ctl.exe" : "pg_ctl");
+    spawnSync(pgCtl, ["stop", "-D", databaseDir, "-m", "fast", "-w", "-t", "10"], { encoding: "utf8" });
+  }
 }
+if (runError) {
+  console.error(runError);
+  if (stopTimedOut) process.exit(1);
+  throw runError;
+}
+if (stopTimedOut) process.exit(0);

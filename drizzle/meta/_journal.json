@@ -29,6 +29,27 @@
       "when": 1795875369076,
       "tag": "0003_majestic_korvac",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795961959446,
+      "tag": "0004_ordinary_scorpion",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795968679890,
+      "tag": "0005_long_silver_centurion",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795981252735,
+      "tag": "0006_entitlement_integrity",
+      "breakpoints": true
     }
   ]
 }

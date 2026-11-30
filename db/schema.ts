@@ -57,6 +57,8 @@ export const orders = pgTable("orders", {
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "restrict" }), status: orderStatus("status").default("draft").notNull(),
   currency: char("currency", { length: 3 }).default("EUR").notNull(), subtotalMinor: integer("subtotal_minor").notNull(), totalMinor: integer("total_minor").notNull(),
   provider: text("provider"), providerCheckoutId: text("provider_checkout_id").unique(), checkoutExpiresAt: timestamp("checkout_expires_at", { withTimezone: true }),
+  licenseGrantEligible: boolean("license_grant_eligible").default(false).notNull(),
+  licenseReviewRequired: boolean("license_review_required").default(false).notNull(),
   idempotencyKey: text("idempotency_key").notNull().unique(), ...timestamps,
 }, (t) => [check("orders_subtotal_non_negative", sql`${t.subtotalMinor} >= 0`), check("orders_total_non_negative", sql`${t.totalMinor} >= 0`), index("orders_user_id_created_at_idx").on(t.userId, t.createdAt), index("orders_status_idx").on(t.status)]);
 export const orderItems = pgTable("order_items", {
@@ -124,6 +126,34 @@ export const licenseEvents = pgTable("license_events", {
   eventType: text("event_type").notNull(), actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }), reason: text("reason"),
   metadata: jsonb("metadata").$type<Record<string, unknown>>(), createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("license_events_license_id_idx").on(t.licenseId)]);
+export const licenseGrants = pgTable("license_grants", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  sequence: integer("sequence").generatedAlwaysAsIdentity().notNull(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  skuId: uuid("sku_id").notNull().references(() => skus.id, { onDelete: "restrict" }),
+  licenseId: uuid("license_id").references(() => licenses.id, { onDelete: "restrict" }),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "restrict" }),
+  orderItemId: uuid("order_item_id").notNull().references(() => orderItems.id, { onDelete: "restrict" }),
+  paymentId: uuid("payment_id").notNull().references(() => payments.id, { onDelete: "restrict" }),
+  providerEventId: text("provider_event_id").notNull(),
+  grantedAt: timestamp("granted_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("license_grants_sequence_uidx").on(t.sequence),
+  uniqueIndex("license_grants_order_item_uidx").on(t.orderItemId),
+  index("license_grants_user_sku_idx").on(t.userId, t.skuId),
+  index("license_grants_payment_id_idx").on(t.paymentId),
+]);
+export const licenseGrantEvents = pgTable("license_grant_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  sequence: integer("sequence").generatedAlwaysAsIdentity().notNull(),
+  grantId: uuid("grant_id").notNull().references(() => licenseGrants.id, { onDelete: "restrict" }),
+  eventKey: text("event_key").notNull().unique(),
+  eventType: text("event_type").notNull(),
+  providerEventId: text("provider_event_id"),
+  reason: text("reason"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("license_grant_events_sequence_uidx").on(t.sequence), index("license_grant_events_grant_id_idx").on(t.grantId), index("license_grant_events_provider_event_idx").on(t.providerEventId)]);
 export const auditEvents = pgTable("audit_events", {
   id: uuid("id").defaultRandom().primaryKey(), actorUserId: text("actor_user_id").references(() => user.id, { onDelete: "set null" }),
   eventType: text("event_type").notNull(), subjectType: text("subject_type").notNull(), subjectId: text("subject_id").notNull(), requestId: text("request_id"),

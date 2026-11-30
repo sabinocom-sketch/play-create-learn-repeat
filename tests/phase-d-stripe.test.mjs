@@ -39,7 +39,7 @@ test("Stripe webhook signatures are checked over the exact raw payload", () => {
   assert.throws(() => stripe.webhooks.constructEvent(`${payload} `, signature, secret));
 });
 
-test("webhooks reconcile money but do not grant Phase E licences", async () => {
+test("webhooks preserve Phase D reconciliation and delegate Phase E grants to the gated service", async () => {
   const route = await read("../app/api/stripe/webhook/route.ts");
   assert.match(route, /constructEventAsync\(rawBody, signature/);
   assert.match(route, /\$1::payment_status/);
@@ -58,6 +58,7 @@ test("webhooks reconcile money but do not grant Phase E licences", async () => {
   assert.match(route, /disputes\.status in \('won','lost','warning_closed'\)/);
   assert.doesNotMatch(route, /insert into licenses/i);
   assert.doesNotMatch(route, /from licenses/i);
+  assert.match(route, /grantOrderLicenses/);
 });
 
 test("the additive migration preserves financial reconciliation fields", async () => {
