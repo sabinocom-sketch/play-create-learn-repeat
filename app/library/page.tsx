@@ -41,7 +41,11 @@ function EmptyLibrary({ locale }: { locale: "pt" | "en" }) {
 
 function LibrarySection({ category, items, locale }: { category: LibraryCategory; items: UserLicense[]; locale: "pt" | "en" }) {
   const categoryInfo = categoryCopy[category]; const Icon = categoryInfo.icon; const t = copy[locale];
-  return <section className="library-category"><div className="library-category-title"><Icon/><h2>{categoryInfo.label}</h2></div>{items.length === 0 ? <p className="category-empty">{t.categoryEmpty}</p> : <div className="licensed-grid">{items.map((item) => <article key={item.id}><div><span>{item.skuCode}</span><h3>{item.title}</h3><p>{localeLabel(item.locale)} · {t.active}</p></div>{item.publishable ? <Link className="primary" href={hrefFor(item.skuCode)}>{t.open}</Link> : <span className="unavailable">{t.unavailable}</span>}</article>)}</div>}</section>;
+  return <section className="library-category"><div className="library-category-title"><Icon/><h2>{categoryInfo.label}</h2></div>{items.length === 0 ? <p className="category-empty">{t.categoryEmpty}</p> : <div className="licensed-grid">{items.map((item) => <article key={item.id}><div><span>{item.skuCode}</span><h3>{item.title}</h3><p>{localeLabel(item.locale)} · {t.active}</p></div>{isLibraryContentAvailable(item) ? <Link className="primary" href={hrefFor(item.skuCode)}>{t.open}</Link> : <span className="unavailable">{t.unavailable}</span>}</article>)}</div>}</section>;
+}
+
+function isLibraryContentAvailable(item: UserLicense): boolean {
+  return item.skuCode === "ONDAS-BASE" || item.publishable;
 }
 
 function hrefFor(skuCode: string): string {

@@ -38,3 +38,10 @@ test("catalog seeding publishes only the approved PDF editions and keeps payment
   assert.match(catalog, /inactiveCatalogSkus = \["MUSIC-L01-EN"\]/);
   assert.match(source, /active=false/);
 });
+
+test("the library opens licensed Ondas without weakening PDF publication checks", async () => {
+  const source = await readFile(new URL("../app/library/page.tsx", import.meta.url), "utf8");
+  assert.match(source, /item\.skuCode === "ONDAS-BASE" \|\| item\.publishable/);
+  assert.match(source, /isLibraryContentAvailable\(item\) \? <Link/);
+  assert.match(source, /if \(skuCode === "ONDAS-BASE"\) return "\/create\/ondas"/);
+});
