@@ -34,6 +34,17 @@ test("auth endpoints have abuse limits", async () => {
   }
 });
 
+test("auth rate limiting uses Render's validated client address", async () => {
+  const authSource = await read("../lib/auth.ts");
+  const routeSource = await read("../app/api/auth/[...all]/route.ts");
+
+  assert.match(authSource, /ipAddressHeaders:\s*\["x-pclr-client-ip"\]/);
+  assert.match(routeSource, /headers\.delete\(AUTH_CLIENT_IP_HEADER\)/);
+  assert.match(routeSource, /headers\.get\("x-forwarded-for"\)\?\.split\(",", 1\)\[0\]/);
+  assert.match(routeSource, /isIP\(clientIp\)/);
+  assert.match(routeSource, /headers\.set\(AUTH_CLIENT_IP_HEADER, clientIp\)/);
+});
+
 test("auth work does not enable payments", async () => {
   const source = await read("../src/services/payments.ts");
   assert.match(source, /paymentsEnabled\s*=\s*false/);

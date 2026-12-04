@@ -73,7 +73,7 @@ function createAuth() {
     },
     advanced: {
       useSecureCookies: process.env.NODE_ENV === "production",
-      ipAddress: { ipAddressHeaders: ["x-forwarded-for"] },
+      ipAddress: { ipAddressHeaders: ["x-pclr-client-ip"] },
     },
   });
 }
