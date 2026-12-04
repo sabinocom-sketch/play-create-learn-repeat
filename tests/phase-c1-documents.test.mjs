@@ -49,8 +49,8 @@ test("the library opens licensed Ondas without weakening PDF publication checks"
 test("the library always provides a direct route back to the product catalogue", async () => {
   const library = await readFile(new URL("../app/library/page.tsx", import.meta.url), "utf8");
   const home = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
-  assert.match(library, /href="\/\?view=products"/);
+  assert.match(library, /href="\/#products"/);
   assert.match(library, /exploreMore/);
-  assert.match(home, /requestedView==="products"/);
-  assert.match(home, /setView\("products"\)/);
+  assert.match(home, /id="products"/);
+  assert.doesNotMatch(home, /requestedView/);
 });

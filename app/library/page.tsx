@@ -27,16 +27,16 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   const items = await getUserLicenses(session.user.id);
 
   return <main className="library-page"><section className="library-shell">
-    <header className="library-header"><div><Link className="auth-brand" href="/">Play. <i>Create.</i> <em>Learn.</em> <strong>Repeat.</strong></Link><p>{t.library}</p></div><nav><Link href="/?view=products">{t.catalog}</Link><Link href="/account">{t.account}</Link><Link className="active" href={`/library?lang=${locale}`}>{t.library}</Link><Link href={`/library?lang=${locale === "pt" ? "en" : "pt"}`}>{locale.toUpperCase()}</Link></nav></header>
+    <header className="library-header"><div><Link className="auth-brand" href="/">Play. <i>Create.</i> <em>Learn.</em> <strong>Repeat.</strong></Link><p>{t.library}</p></div><nav><Link href="/#products">{t.catalog}</Link><Link href="/account">{t.account}</Link><Link className="active" href={`/library?lang=${locale}`}>{t.library}</Link><Link href={`/library?lang=${locale === "pt" ? "en" : "pt"}`}>{locale.toUpperCase()}</Link></nav></header>
     <div className="library-heading"><span className="eyebrow">{t.space}</span><h1>{t.title}</h1><p>{t.lead}</p></div>
-    {items.length === 0 ? <EmptyLibrary locale={locale}/> : <><div className="library-sections">{(["play", "create", "learn"] as const).map((category) => <LibrarySection key={category} category={category} items={items.filter((item) => item.category === category)} locale={locale}/>)}</div><div className="library-catalog-action"><Link className="secondary" href="/?view=products">{t.exploreMore}</Link></div></>}
+    {items.length === 0 ? <EmptyLibrary locale={locale}/> : <><div className="library-sections">{(["play", "create", "learn"] as const).map((category) => <LibrarySection key={category} category={category} items={items.filter((item) => item.category === category)} locale={locale}/>)}</div><div className="library-catalog-action"><Link className="secondary" href="/#products">{t.exploreMore}</Link></div></>}
     <section className="repeat-panel"><RotateCcw/><div><span className="eyebrow">Repeat</span><h2>{t.repeatTitle}</h2><p>{t.repeatLead}</p></div></section>
   </section></main>;
 }
 
 function EmptyLibrary({ locale }: { locale: "pt" | "en" }) {
   const t = copy[locale];
-  return <section className="library-empty"><BookOpen/><h2>{t.emptyTitle}</h2><p>{t.emptyLead}</p><Link className="secondary" href="/?view=products">{t.explore}</Link></section>;
+  return <section className="library-empty"><BookOpen/><h2>{t.emptyTitle}</h2><p>{t.emptyLead}</p><Link className="secondary" href="/#products">{t.explore}</Link></section>;
 }
 
 function LibrarySection({ category, items, locale }: { category: LibraryCategory; items: UserLicense[]; locale: "pt" | "en" }) {
