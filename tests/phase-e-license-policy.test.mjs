@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { currentEntitlementFromGrantStates, shouldGrantForFinancialState, transitionForDispute } from "../src/services/license-grant-policy.mjs";
+import { remainingProductValue, shouldRevokeForRemainingValue, validateAllocationPlan } from "../src/services/partial-refund-policy.mjs";
 
 test("a later valid purchase survives refund of an older grant", () => {
   assert.equal(currentEntitlementFromGrantStates(["granted", "refunded"]), "active");
@@ -47,10 +48,34 @@ test("webhook fulfilment remains signed, transactional and independent of the su
 
 test("manual partial-refund decisions require a matching succeeded refund and remain internal", async () => {
   const service = await readFile(new URL("../src/services/license-grants.ts", import.meta.url), "utf8");
+  const migration = await readFile(new URL("../drizzle/0007_partial_refund_allocations.sql", import.meta.url), "utf8");
   assert.match(service, /refundId: string/);
   assert.match(service, /refunds where id=\$1 and payment_id=\$2 and status='succeeded'/);
   assert.match(service, /decision ID and reason are required/);
   assert.match(service, /on conflict\(event_key\) do nothing/);
+  assert.match(service, /refund_item_allocations/);
+  assert.match(service, /license_review_required=\$1/);
+  assert.match(migration, /validate_refund_item_allocation/);
+  assert.match(migration, /refund item allocations are immutable/);
+});
+
+test("multi-product partial refunds require an exact explicit distribution", () => {
+  const allocations = [
+    { orderItemId: "sudoku", amountMinor: 100 },
+    { orderItemId: "ondas", amountMinor: 100 },
+  ];
+  assert.doesNotThrow(() => validateAllocationPlan(200, allocations));
+  assert.throws(() => validateAllocationPlan(100, allocations), /exact refund amount/);
+  assert.throws(() => validateAllocationPlan(200, [allocations[0], allocations[0]]), /only once/);
+  assert.throws(() => validateAllocationPlan(200, [{ orderItemId: "sudoku", amountMinor: 0 }]), /positive integer/);
+});
+
+test("a product loses access when its retained value is below its full price", () => {
+  const remaining = remainingProductValue(500, 100);
+  assert.equal(remaining, 400);
+  assert.equal(shouldRevokeForRemainingValue(500, remaining), true);
+  assert.equal(shouldRevokeForRemainingValue(500, 500), false);
+  assert.throws(() => remainingProductValue(200, 201), /cannot exceed/);
 });
 
 test("the additive integrity migration rejects crossed provenance without weakening immutability", async () => {
@@ -63,12 +88,13 @@ test("the additive integrity migration rejects crossed provenance without weaken
   assert.match(original, /license_grants_immutable/);
 });
 
-test("historical orders are ineligible by default and partial refunds require review", async () => {
+test("historical orders are ineligible by default and unresolved partial refunds require review", async () => {
   const migration = await readFile(new URL("../drizzle/0004_ordinary_scorpion.sql", import.meta.url), "utf8");
   const service = await readFile(new URL("../src/services/license-grants.ts", import.meta.url), "utf8");
   assert.match(migration, /license_grant_eligible.*DEFAULT false NOT NULL/);
   assert.match(service, /license_review_required=true/);
-  assert.doesNotMatch(service, /unit_price_minor.*refund|refund.*unit_price_minor/is);
+  assert.match(service, /unit_price_minor/);
+  assert.match(service, /remainingProductValue/);
 });
 
 test("closing the grant window blocks new grants but not refund and dispute reconciliation", async () => {

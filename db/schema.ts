@@ -96,6 +96,20 @@ export const refunds = pgTable("refunds", {
   check("refunds_amount_positive", sql`${t.amountMinor} > 0`),
   index("refunds_payment_id_idx").on(t.paymentId),
 ]);
+export const refundItemAllocations = pgTable("refund_item_allocations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  refundId: uuid("refund_id").notNull().references(() => refunds.id, { onDelete: "restrict" }),
+  orderItemId: uuid("order_item_id").notNull().references(() => orderItems.id, { onDelete: "restrict" }),
+  amountMinor: integer("amount_minor").notNull(),
+  decisionId: text("decision_id").notNull(),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("refund_item_allocations_refund_item_uidx").on(t.refundId, t.orderItemId),
+  index("refund_item_allocations_refund_id_idx").on(t.refundId),
+  index("refund_item_allocations_order_item_id_idx").on(t.orderItemId),
+  check("refund_item_allocations_amount_positive", sql`${t.amountMinor} > 0`),
+]);
 export const disputes = pgTable("disputes", {
   id: uuid("id").defaultRandom().primaryKey(), paymentId: uuid("payment_id").notNull().references(() => payments.id, { onDelete: "restrict" }),
   provider: text("provider").notNull(), providerDisputeId: text("provider_dispute_id").notNull(), status: text("status").notNull(),

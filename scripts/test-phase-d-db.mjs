@@ -7,7 +7,7 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 })
 const client = await pool.connect();
 try {
   const tables = await client.query("select count(*)::int as count from pg_tables where schemaname='public'");
-  if (tables.rows[0].count !== 19) throw new Error(`Expected 19 tables after Phase E migration, found ${tables.rows[0].count}.`);
+  if (tables.rows[0].count !== 20) throw new Error(`Expected 20 tables after the partial-refund allocation migration, found ${tables.rows[0].count}.`);
   const columns = await client.query(
     `select table_name,column_name from information_schema.columns
       where table_schema='public' and (table_name,column_name) in
@@ -72,7 +72,7 @@ try {
     throw new Error(`Unexpected Phase D transactional state: ${JSON.stringify(counts.rows[0])}`);
   }
   await client.query("rollback");
-  console.log("Phase D PostgreSQL regression passed (19 tables, idempotent events, dispute reconciliation, multi-currency reconciliation, partial refund, 0 licences). ");
+  console.log("Phase D PostgreSQL regression passed (20 tables, idempotent events, dispute reconciliation, multi-currency reconciliation, partial refund, 0 licences). ");
 } catch (error) {
   await client.query("rollback").catch(() => undefined);
   throw error;

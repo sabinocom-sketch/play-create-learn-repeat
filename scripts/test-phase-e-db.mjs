@@ -7,7 +7,7 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 })
 const client = await pool.connect();
 try {
   const tables = await client.query("select count(*)::int count from pg_tables where schemaname='public'");
-  if (tables.rows[0].count !== 19) throw new Error(`Expected 19 Phase E tables, found ${tables.rows[0].count}.`);
+  if (tables.rows[0].count !== 20) throw new Error(`Expected 20 Phase E tables, found ${tables.rows[0].count}.`);
   await client.query("begin");
   const userId = `phase-e-${randomUUID()}`;
   await client.query(`insert into "user"(id,name,email,email_verified) values($1,'Phase E',$2,true)`, [userId, `${userId}@example.invalid`]);
@@ -103,7 +103,7 @@ try {
   if (rolledBack.rows[0].count !== 0) throw new Error("Failed entitlement transaction was not rolled back completely.");
 
   await client.query("rollback");
-  console.log("Phase E PostgreSQL validation passed (19 tables, historical exclusion, repurchase provenance, idempotency and rollback). ");
+  console.log("Phase E PostgreSQL validation passed (20 tables, historical exclusion, repurchase provenance, idempotency and rollback). ");
 } catch (error) {
   await client.query("rollback").catch(() => undefined);
   throw error;
