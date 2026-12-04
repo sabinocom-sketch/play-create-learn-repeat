@@ -47,14 +47,17 @@ test("webhook fulfilment remains signed, transactional and independent of the su
 });
 
 test("manual partial-refund decisions require a matching succeeded refund and remain internal", async () => {
-  const service = await readFile(new URL("../src/services/license-grants.ts", import.meta.url), "utf8");
+  const service = await readFile(new URL("../src/services/partial-refund-admin.mjs", import.meta.url), "utf8");
+  const transitions = await readFile(new URL("../src/services/license-grant-transitions.mjs", import.meta.url), "utf8");
+  const command = await readFile(new URL("../scripts/apply-partial-refund.mjs", import.meta.url), "utf8");
   const migration = await readFile(new URL("../drizzle/0007_partial_refund_allocations.sql", import.meta.url), "utf8");
-  assert.match(service, /refundId: string/);
-  assert.match(service, /refunds where id=\$1 and payment_id=\$2 and status='succeeded'/);
-  assert.match(service, /decision ID and reason are required/);
-  assert.match(service, /on conflict\(event_key\) do nothing/);
+  assert.match(transitions, /refunds where id=\$1 and payment_id=\$2 and status='succeeded'/);
+  assert.match(service, /durable decision ID and reason are required/i);
+  assert.match(transitions, /on conflict\(event_key\) do nothing/);
   assert.match(service, /refund_item_allocations/);
   assert.match(service, /license_review_required=\$1/);
+  assert.match(command, /provider_refund_id/);
+  assert.match(command, /ALLOW_TEST_DATABASE/);
   assert.match(migration, /validate_refund_item_allocation/);
   assert.match(migration, /refund item allocations are immutable/);
 });
@@ -91,10 +94,11 @@ test("the additive integrity migration rejects crossed provenance without weaken
 test("historical orders are ineligible by default and unresolved partial refunds require review", async () => {
   const migration = await readFile(new URL("../drizzle/0004_ordinary_scorpion.sql", import.meta.url), "utf8");
   const service = await readFile(new URL("../src/services/license-grants.ts", import.meta.url), "utf8");
+  const partialRefund = await readFile(new URL("../src/services/partial-refund-admin.mjs", import.meta.url), "utf8");
   assert.match(migration, /license_grant_eligible.*DEFAULT false NOT NULL/);
   assert.match(service, /license_review_required=true/);
-  assert.match(service, /unit_price_minor/);
-  assert.match(service, /remainingProductValue/);
+  assert.match(partialRefund, /unit_price_minor/);
+  assert.match(partialRefund, /remainingProductValue/);
 });
 
 test("closing the grant window blocks new grants but not refund and dispute reconciliation", async () => {
@@ -111,16 +115,18 @@ test("closing the grant window blocks new grants but not refund and dispute reco
 test("concurrency and idempotency are enforced at database and service levels", async () => {
   const migration = await readFile(new URL("../drizzle/0004_ordinary_scorpion.sql", import.meta.url), "utf8");
   const service = await readFile(new URL("../src/services/license-grants.ts", import.meta.url), "utf8");
+  const transitions = await readFile(new URL("../src/services/license-grant-transitions.mjs", import.meta.url), "utf8");
+  const combined = `${service}\n${transitions}`;
   assert.match(migration, /license_grants_order_item_uidx/);
   assert.match(migration, /license_grant_events_event_key_unique/);
   assert.match(migration, /license_grant_events_immutable/);
   assert.match(migration, /license_grants_immutable/);
-  assert.match(service, /pg_advisory_xact_lock/);
-  assert.match(service, /for update/);
-  assert.match(service, /on conflict\(event_key\) do nothing/);
+  assert.match(combined, /pg_advisory_xact_lock/);
+  assert.match(combined, /for update/);
+  assert.match(combined, /on conflict\(event_key\) do nothing/);
   assert.match(service, /on conflict\(order_item_id\) do nothing/);
   assert.doesNotMatch(service, /on conflict\(order_item_id\) do update/);
-  assert.match(service, /activeEquivalent\(current\) && activeEquivalent\(transition\)/);
+  assert.match(combined, /activeEquivalent\(current\) && activeEquivalent\(transition\)/);
 });
 
 test("recovery keeps financial state authoritative and writes only divergences", async () => {
