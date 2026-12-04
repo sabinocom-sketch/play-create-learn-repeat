@@ -20,9 +20,10 @@ test("the initial PDF catalog is exclusively Portuguese", () => {
   assert.deepEqual(pdfEntries.map((entry) => entry.sku[1]), ["SUDOKU-200", "MUSIC-L01-PT", "MUSIC-L02-PT"]);
 });
 
-test("payments stay disabled", async () => {
+test("real payments require an explicit production-only switch", async () => {
   const source = await readFile(new URL("../src/services/payments.ts", import.meta.url), "utf8");
-  assert.match(source, /paymentsEnabled\s*=\s*false/);
+  assert.match(source, /NODE_ENV === "production"/);
+  assert.match(source, /STRIPE_LIVE_PAYMENTS_ENABLED === "true"/);
 });
 
 test("the migration enforces digital quantity, license and webhook idempotency", async () => {

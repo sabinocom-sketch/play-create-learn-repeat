@@ -8,7 +8,7 @@ Não fazer rollback de esquema. Não apagar eventos, pagamentos, grants ou licen
 
 ## Variáveis
 
-- `STRIPE_TEST_LICENSE_GRANT_ENABLED`: controla apenas se **novas encomendas** ficam elegíveis. Desativá-la não cancela obrigações já persistidas.
+- `STRIPE_TEST_LICENSE_GRANT_ENABLED`: controla apenas se **novas encomendas sandbox** ficam elegíveis. Desativá-la não cancela obrigações já persistidas. Em live, a elegibilidade é automática quando `STRIPE_LIVE_PAYMENTS_ENABLED=true`.
 - `STRIPE_TEST_LICENSE_FULFILLMENT_PAUSED`: travão de emergência. Uma encomenda elegível não é silenciosamente ignorada; o evento falha e deve ser reenviado depois da recuperação.
 - `STRIPE_TEST_CHECKOUT_ENABLED`: controla a disponibilidade do checkout sandbox.
 

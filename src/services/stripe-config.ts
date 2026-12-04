@@ -6,6 +6,10 @@ let stripeClient: Stripe | undefined;
 
 export type CheckoutAccess = { enabled: boolean; reason?: string };
 
+export function stripeLivemode(): boolean {
+  return paymentsEnabled;
+}
+
 export function checkoutAccessFor(email: string): CheckoutAccess {
   if (paymentsEnabled) return { enabled: true };
   if (process.env.STRIPE_TEST_CHECKOUT_ENABLED !== "true") return { enabled: false, reason: "Checkout is disabled." };
@@ -17,8 +21,9 @@ export function checkoutAccessFor(email: string): CheckoutAccess {
 export function getStripe(): Stripe {
   const key = (process.env.STRIPE_API_KEY ?? process.env.STRIPE_SECRET_KEY)?.trim();
   if (!key) throw new Error("STRIPE_API_KEY is required for Stripe operations.");
-  if (!key.startsWith("rk_test_") && !key.startsWith("sk_test_")) {
-    throw new Error("Only Stripe Test Mode restricted or secret keys are accepted during Phase D.");
+  const expectedPrefixes = stripeLivemode() ? ["rk_live_", "sk_live_"] : ["rk_test_", "sk_test_"];
+  if (!expectedPrefixes.some((prefix) => key.startsWith(prefix))) {
+    throw new Error(`Stripe ${stripeLivemode() ? "Live Mode" : "Test Mode"} requires a matching restricted or secret key.`);
   }
   stripeClient ??= new Stripe(key, { apiVersion: "2026-11-18.endive", maxNetworkRetries: 2, timeout: 20_000 });
   return stripeClient;
@@ -26,7 +31,7 @@ export function getStripe(): Stripe {
 
 export function requireWebhookSecret(): string {
   const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
-  if (!secret?.startsWith("whsec_")) throw new Error("A Stripe Test Mode webhook signing secret is required.");
+  if (!secret?.startsWith("whsec_")) throw new Error("A Stripe webhook signing secret is required.");
   return secret;
 }
 
@@ -38,8 +43,8 @@ export function invoiceCreationEnabled(): boolean {
   return process.env.STRIPE_INVOICE_CREATION_ENABLED === "true";
 }
 
-export function testLicenseGrantEnabled(): boolean {
-  return process.env.STRIPE_TEST_LICENSE_GRANT_ENABLED === "true";
+export function licenseGrantEnabled(): boolean {
+  return stripeLivemode() || process.env.STRIPE_TEST_LICENSE_GRANT_ENABLED === "true";
 }
 
 export function licenseFulfillmentPaused(): boolean {
@@ -59,5 +64,7 @@ export function digitalProductTaxCode(): string | undefined {
 }
 
 export function publicBaseUrl(): string {
-  return (process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const url = (process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  if (stripeLivemode() && !url.startsWith("https://")) throw new Error("Live payments require an HTTPS BETTER_AUTH_URL.");
+  return url;
 }

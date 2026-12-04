@@ -5,7 +5,7 @@ import type Stripe from "stripe";
 import { getPool } from "@/db";
 import { getAuth } from "@/lib/auth";
 import { normalizeCart, validCheckoutIdempotencyKey } from "@/src/services/checkout-policy";
-import { automaticTaxEnabled, checkoutAccessFor, checkoutIntegrationIdentifier, digitalProductTaxCode, getStripe, invoiceCreationEnabled, publicBaseUrl, testLicenseGrantEnabled } from "@/src/services/stripe-config";
+import { automaticTaxEnabled, checkoutAccessFor, checkoutIntegrationIdentifier, digitalProductTaxCode, getStripe, invoiceCreationEnabled, licenseGrantEnabled, publicBaseUrl, stripeLivemode } from "@/src/services/stripe-config";
 
 export const runtime = "nodejs";
 
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
   }
   if (existing.rows[0]?.provider_checkout_id) {
     const checkout = await stripe.checkout.sessions.retrieve(existing.rows[0].provider_checkout_id);
-    if (checkout.livemode) return jsonError("Live-mode checkout is not permitted.", 500);
+    if (checkout.livemode !== stripeLivemode()) return jsonError("Stripe checkout mode does not match the application mode.", 500);
     if (checkout.status === "open" && checkout.url) return NextResponse.json({ url: checkout.url, reused: true }, { headers: { "Cache-Control": "private, no-store" } });
     return NextResponse.json({ error: "The previous Checkout Session is no longer open.", resetIdempotencyKey: true }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
   }
@@ -112,7 +112,7 @@ export async function POST(request: Request) {
       await client.query(
         `insert into orders(id,order_number,user_id,status,currency,subtotal_minor,total_minor,provider,idempotency_key,license_grant_eligible)
          values($1,$2,$3,'pending_payment','EUR',$4,$4,'stripe',$5,$6)`,
-        [orderId, orderNumber, session.user.id, total, idempotencyKey, testLicenseGrantEnabled()],
+        [orderId, orderNumber, session.user.id, total, idempotencyKey, licenseGrantEnabled()],
       );
       for (const row of ordered) {
         await client.query(
@@ -134,6 +134,7 @@ export async function POST(request: Request) {
           const requestedCart = [...skus].sort().join("|");
           if (racedCart !== requestedCart) return jsonError("Idempotency key was already used for a different cart.", 409);
           const checkout = await stripe.checkout.sessions.retrieve(raced.rows[0].provider_checkout_id);
+          if (checkout.livemode !== stripeLivemode()) return jsonError("Stripe checkout mode does not match the application mode.", 500);
           if (checkout.status === "open" && checkout.url) return NextResponse.json({ url: checkout.url, reused: true }, { headers: { "Cache-Control": "private, no-store" } });
           return NextResponse.json({ error: "The previous Checkout Session is no longer open.", resetIdempotencyKey: true }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
         }
@@ -174,7 +175,7 @@ export async function POST(request: Request) {
       ...(invoiceCreationEnabled() ? { invoice_creation: { enabled: true, invoice_data: { metadata: { order_id: orderId } } } } : {}),
     };
     const checkout = await stripe.checkout.sessions.create(params, { idempotencyKey });
-    if (checkout.livemode || !checkout.url) throw new Error("Stripe returned an invalid Test Mode Checkout Session.");
+    if (checkout.livemode !== stripeLivemode() || !checkout.url) throw new Error("Stripe returned a Checkout Session for the wrong mode.");
     await pool.query(
       "update orders set provider_checkout_id=$1,checkout_expires_at=to_timestamp($2),updated_at=now() where id=$3",
       [checkout.id, checkout.expires_at, orderId],
@@ -183,6 +184,6 @@ export async function POST(request: Request) {
   } catch (error) {
     await pool.query("update orders set status='failed',updated_at=now() where id=$1 and status='pending_payment'", [orderId]);
     console.error("Stripe Checkout Session creation failed", { orderId, error: error instanceof Error ? error.message : "Unknown error" });
-    return jsonError("Unable to create a test checkout session.", 502);
+    return jsonError("Unable to create a checkout session.", 502);
   }
 }

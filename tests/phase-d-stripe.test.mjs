@@ -5,14 +5,15 @@ import Stripe from "stripe";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
-test("Phase D remains isolated to Stripe Test Mode and authorised accounts", async () => {
+test("Stripe mode is explicit and sandbox checkout remains allow-listed", async () => {
   const [config, payments] = await Promise.all([read("../src/services/stripe-config.ts"), read("../src/services/payments.ts")]);
-  assert.match(payments, /paymentsEnabled = false/);
-  assert.match(config, /startsWith\("rk_test_"\)/);
+  assert.match(payments, /STRIPE_LIVE_PAYMENTS_ENABLED/);
+  assert.match(config, /"rk_test_"/);
+  assert.match(config, /"rk_live_"/);
   assert.match(config, /2026-11-18\.endive/);
   assert.match(config, /STRIPE_TEST_CHECKOUT_ENABLED/);
   assert.match(config, /STRIPE_TEST_ALLOWED_EMAILS/);
-  assert.doesNotMatch(config, /sk_live_/);
+  assert.match(config, /stripeLivemode/);
 });
 
 test("the server owns the approved cart, prices and idempotency boundary", async () => {
@@ -45,6 +46,7 @@ test("webhooks preserve Phase D reconciliation and delegate Phase E grants to th
   assert.match(route, /\$1::payment_status/);
   assert.match(route, /\$3::payment_status/);
   assert.match(route, /event\.livemode/);
+  assert.match(route, /event\.livemode !== stripeLivemode\(\)/);
   assert.match(route, /on conflict\(provider,provider_event_id\) do nothing/);
   assert.match(route, /partially_refunded/);
   assert.match(route, /refunds\.status in \('succeeded','failed','cancelled'\)/);

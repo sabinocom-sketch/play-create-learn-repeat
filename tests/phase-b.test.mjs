@@ -47,5 +47,5 @@ test("auth rate limiting uses Render's validated client address", async () => {
 
 test("auth work does not enable payments", async () => {
   const source = await read("../src/services/payments.ts");
-  assert.match(source, /paymentsEnabled\s*=\s*false/);
+  assert.match(source, /STRIPE_LIVE_PAYMENTS_ENABLED\s*===\s*"true"/);
 });

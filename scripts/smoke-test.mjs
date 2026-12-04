@@ -40,8 +40,8 @@ const paymentContract = await readFile(
 );
 assert.match(
   paymentContract,
-  /paymentsEnabled\s*=\s*false/,
-  "Real payments must remain disabled",
+  /STRIPE_LIVE_PAYMENTS_ENABLED\s*===\s*"true"/,
+  "Real payments must require an explicit production switch",
 );
 
 console.log(`Smoke test passed for production worker at ${baseUrl.origin}`);

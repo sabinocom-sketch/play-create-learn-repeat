@@ -4,8 +4,8 @@
 
 - Stripe Checkout alojado, pagamentos únicos e carrinho com vários produtos.
 - Catálogo e preços são relidos da base de dados no servidor; o cliente não pode definir valores.
-- O código aceita apenas chaves de Test Mode `rk_test_` ou `sk_test_`, preferindo uma chave restrita, e rejeita eventos `livemode`.
-- `paymentsEnabled` permanece `false`. O checkout de teste exige também `STRIPE_TEST_CHECKOUT_ENABLED=true` e uma conta em `STRIPE_TEST_ALLOWED_EMAILS`.
+- Por omissão, o código aceita apenas chaves de Test Mode `rk_test_` ou `sk_test_`, preferindo uma chave restrita, e rejeita eventos `livemode`.
+- O modo live só fica disponível em produção com `STRIPE_LIVE_PAYMENTS_ENABLED=true`; sem essa variável, permanece ativo o checkout sandbox limitado por `STRIPE_TEST_CHECKOUT_ENABLED` e `STRIPE_TEST_ALLOWED_EMAILS`.
 - A página de sucesso não confirma a encomenda e não cria licenças. Apenas um webhook Stripe com assinatura válida atualiza pagamentos.
 - A Fase D não atribui licenças; o ponto de integração fica reservado para a Fase E.
 
@@ -21,13 +21,23 @@ Definir no ambiente local de teste:
 - `STRIPE_TAX_CODE_DIGITAL_PRODUCTS`: código fiscal aplicável aos conteúdos digitais quando o cálculo automático estiver ativo.
 - `STRIPE_INVOICE_CREATION_ENABLED`: cria uma fatura paga para compras únicas apenas depois de configurar e validar os dados de faturação no sandbox.
 
+Preparação do ambiente live, sem o ativar antecipadamente:
+
+- usar uma chave restrita `rk_live_` (ou `sk_live_` apenas como fallback) com as permissões mínimas necessárias;
+- criar um endpoint webhook live separado e guardar o respetivo `whsec_...` em `STRIPE_WEBHOOK_SECRET`;
+- confirmar que `BETTER_AUTH_URL` é o domínio público HTTPS;
+- manter `STRIPE_LIVE_PAYMENTS_ENABLED=false` até à janela de lançamento;
+- manter `STRIPE_AUTOMATIC_TAX_ENABLED=false` e `STRIPE_INVOICE_CREATION_ENABLED=false` quando esses produtos opcionais da Stripe não forem utilizados.
+
+Quando o interruptor live estiver ativo, uma chave de teste, uma sessão sandbox ou um webhook de teste são rejeitados. Quando estiver inativo, acontece o inverso. Encomendas live ficam automaticamente elegíveis para atribuição de licenças; a variável `STRIPE_TEST_LICENSE_GRANT_ENABLED` continua exclusiva do sandbox.
+
 Quando a criação de faturas estiver ativa, a chave restrita usada em validações operacionais precisa de `Invoices: Read`. O webhook guarda o identificador da fatura no pagamento local para permitir reconciliação sem depender de dados pessoais ou do PDF.
 
 Não é necessária uma chave publicável: a sessão é criada no servidor e o navegador é redirecionado para a página alojada pelo Stripe.
 
 ## Webhook local
 
-Encaminhar eventos de Test Mode para `/api/stripe/webhook`. O endpoint valida a assinatura sobre o corpo bruto antes de consultar a idempotência, rejeita Live Mode, regista apenas um resumo sem dados pessoais e tolera repetições e eventos fora de ordem.
+Encaminhar eventos do mesmo modo da aplicação para `/api/stripe/webhook`. O endpoint valida a assinatura sobre o corpo bruto antes de consultar a idempotência, rejeita eventos do modo oposto, regista apenas um resumo sem dados pessoais e tolera repetições e eventos fora de ordem.
 
 Autenticar a CLI separadamente com `stripe login` e depois executar `npm run stripe:listen`. A CLI encaminha os eventos para a aplicação local em `127.0.0.1:5173` e não reutiliza a chave restrita da aplicação, evitando conceder-lhe `Debugging Tools Write`. Copiar o segredo `whsec_...` apresentado para `STRIPE_WEBHOOK_SECRET` em `.env.local`; nunca o enviar para o chat ou versionar.
 

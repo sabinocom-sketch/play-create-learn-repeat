@@ -4,7 +4,7 @@ import type Stripe from "stripe";
 import { getPool } from "@/db";
 import { monotonicPaymentState, type PaymentState } from "@/src/services/checkout-policy";
 import { grantOrderLicenses, markPartialRefundReview, restoreDisputeGrants, transitionPaymentGrants } from "@/src/services/license-grants";
-import { getStripe, requireWebhookSecret } from "@/src/services/stripe-config";
+import { getStripe, requireWebhookSecret, stripeLivemode } from "@/src/services/stripe-config";
 
 export const runtime = "nodejs";
 
@@ -239,7 +239,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid Stripe signature." }, { status: 400 });
   }
-  if (event.livemode) return NextResponse.json({ error: "Live-mode events are not accepted during Phase D." }, { status: 400 });
+  if (event.livemode !== stripeLivemode()) return NextResponse.json({ error: "Stripe event mode does not match the application mode." }, { status: 400 });
 
   const pool = getPool();
   const summary = eventSummary(event);
@@ -250,8 +250,8 @@ export async function POST(request: Request) {
       await client.query("begin");
       await client.query(
         `insert into payment_events(provider,provider_event_id,event_type,payload,event_created_at,livemode)
-         values('stripe',$1,$2,$3,to_timestamp($4),false) on conflict(provider,provider_event_id) do nothing`,
-        [event.id, event.type, summary, event.created],
+         values('stripe',$1,$2,$3,to_timestamp($4),$5) on conflict(provider,provider_event_id) do nothing`,
+        [event.id, event.type, summary, event.created, event.livemode],
       );
       const claimed = await client.query<{ processed_at: Date | null }>(
         "select processed_at from payment_events where provider='stripe' and provider_event_id=$1 for update",
@@ -279,10 +279,10 @@ export async function POST(request: Request) {
       const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown webhook processing error";
       await pool.query(
         `insert into payment_events(provider,provider_event_id,event_type,payload,event_created_at,livemode,processing_error)
-         values('stripe',$1,$2,$3,to_timestamp($4),false,$5)
+         values('stripe',$1,$2,$3,to_timestamp($4),$5,$6)
          on conflict(provider,provider_event_id) do update set processing_error=excluded.processing_error
          where payment_events.processed_at is null`,
-        [event.id, event.type, summary, event.created, message],
+        [event.id, event.type, summary, event.created, event.livemode, message],
       );
       console.error("Stripe webhook processing failed", { eventId: event.id, type: event.type, attempt, error: message });
       return NextResponse.json({ error: "Webhook processing failed." }, { status: 500 });

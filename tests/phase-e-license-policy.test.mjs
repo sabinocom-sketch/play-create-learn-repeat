@@ -106,7 +106,7 @@ test("closing the grant window blocks new grants but not refund and dispute reco
   const service = await readFile(new URL("../src/services/license-grants.ts", import.meta.url), "utf8");
   const grantBody = service.slice(service.indexOf("export async function grantOrderLicenses"), service.indexOf("export async function markPartialRefundReview"));
   const transitionBody = service.slice(service.indexOf("export async function transitionPaymentGrants"));
-  assert.match(checkout, /testLicenseGrantEnabled\(\)/);
+  assert.match(checkout, /licenseGrantEnabled\(\)/);
   assert.doesNotMatch(grantBody, /testLicenseGrantEnabled/);
   assert.match(grantBody, /licenseFulfillmentPaused/);
   assert.doesNotMatch(transitionBody, /testLicenseGrantEnabled/);
