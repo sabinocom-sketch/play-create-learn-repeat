@@ -56,11 +56,12 @@ export const orders = pgTable("orders", {
   id: uuid("id").defaultRandom().primaryKey(), orderNumber: text("order_number").notNull().unique(),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "restrict" }), status: orderStatus("status").default("draft").notNull(),
   currency: char("currency", { length: 3 }).default("EUR").notNull(), subtotalMinor: integer("subtotal_minor").notNull(), totalMinor: integer("total_minor").notNull(),
-  provider: text("provider"), providerCheckoutId: text("provider_checkout_id").unique(), checkoutExpiresAt: timestamp("checkout_expires_at", { withTimezone: true }),
+  provider: text("provider"), providerCheckoutId: text("provider_checkout_id"), checkoutExpiresAt: timestamp("checkout_expires_at", { withTimezone: true }),
+  livemode: boolean("livemode").default(false).notNull(),
   licenseGrantEligible: boolean("license_grant_eligible").default(false).notNull(),
   licenseReviewRequired: boolean("license_review_required").default(false).notNull(),
   idempotencyKey: text("idempotency_key").notNull().unique(), ...timestamps,
-}, (t) => [check("orders_subtotal_non_negative", sql`${t.subtotalMinor} >= 0`), check("orders_total_non_negative", sql`${t.totalMinor} >= 0`), index("orders_user_id_created_at_idx").on(t.userId, t.createdAt), index("orders_status_idx").on(t.status)]);
+}, (t) => [uniqueIndex("orders_checkout_mode_uidx").on(t.provider, t.livemode, t.providerCheckoutId), check("orders_subtotal_non_negative", sql`${t.subtotalMinor} >= 0`), check("orders_total_non_negative", sql`${t.totalMinor} >= 0`), index("orders_user_id_created_at_idx").on(t.userId, t.createdAt), index("orders_status_idx").on(t.status)]);
 export const orderItems = pgTable("order_items", {
   id: uuid("id").defaultRandom().primaryKey(), orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
   skuId: uuid("sku_id").notNull().references(() => skus.id, { onDelete: "restrict" }), quantity: integer("quantity").default(1).notNull(),
@@ -70,16 +71,20 @@ export const orderItems = pgTable("order_items", {
 export const payments = pgTable("payments", {
   id: uuid("id").defaultRandom().primaryKey(), orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "restrict" }),
   provider: text("provider").notNull(), providerPaymentId: text("provider_payment_id").notNull(), status: paymentStatus("status").default("pending").notNull(),
+  livemode: boolean("livemode").default(false).notNull(),
   amountMinor: integer("amount_minor").notNull(), currency: char("currency", { length: 3 }).notNull(),
-  providerInvoiceId: text("provider_invoice_id").unique(),
+  providerInvoiceId: text("provider_invoice_id"),
   presentmentAmountMinor: integer("presentment_amount_minor"), presentmentCurrency: char("presentment_currency", { length: 3 }),
   taxAmountMinor: integer("tax_amount_minor"), customerCountry: char("customer_country", { length: 2 }),
-  providerChargeId: text("provider_charge_id").unique(), providerBalanceTransactionId: text("provider_balance_transaction_id").unique(),
+  providerChargeId: text("provider_charge_id"), providerBalanceTransactionId: text("provider_balance_transaction_id"),
   feeMinor: integer("fee_minor"), netMinor: integer("net_minor"), settlementCurrency: char("settlement_currency", { length: 3 }),
   exchangeRate: numeric("exchange_rate", { precision: 24, scale: 12 }), failureCode: text("failure_code"),
   paidAt: timestamp("paid_at", { withTimezone: true }), ...timestamps,
 }, (t) => [
-  uniqueIndex("payments_provider_payment_uidx").on(t.provider, t.providerPaymentId),
+  uniqueIndex("payments_provider_payment_uidx").on(t.provider, t.livemode, t.providerPaymentId),
+  uniqueIndex("payments_provider_invoice_uidx").on(t.provider, t.livemode, t.providerInvoiceId),
+  uniqueIndex("payments_provider_charge_uidx").on(t.provider, t.livemode, t.providerChargeId),
+  uniqueIndex("payments_provider_balance_transaction_uidx").on(t.provider, t.livemode, t.providerBalanceTransactionId),
   check("payments_amount_non_negative", sql`${t.amountMinor} >= 0`),
   check("payments_presentment_amount_non_negative", sql`${t.presentmentAmountMinor} is null or ${t.presentmentAmountMinor} >= 0`),
   check("payments_tax_amount_non_negative", sql`${t.taxAmountMinor} is null or ${t.taxAmountMinor} >= 0`),
@@ -127,7 +132,7 @@ export const paymentEvents = pgTable("payment_events", {
   payload: jsonb("payload").$type<Record<string, unknown>>().notNull(), receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
   eventCreatedAt: timestamp("event_created_at", { withTimezone: true }), livemode: boolean("livemode").default(false).notNull(),
   processedAt: timestamp("processed_at", { withTimezone: true }), processingError: text("processing_error"),
-}, (t) => [uniqueIndex("payment_events_provider_event_uidx").on(t.provider, t.providerEventId), index("payment_events_processed_at_idx").on(t.processedAt)]);
+}, (t) => [uniqueIndex("payment_events_provider_event_uidx").on(t.provider, t.livemode, t.providerEventId), index("payment_events_processed_at_idx").on(t.processedAt)]);
 
 export const licenses = pgTable("licenses", {
   id: uuid("id").defaultRandom().primaryKey(), userId: text("user_id").notNull().references(() => user.id, { onDelete: "restrict" }),

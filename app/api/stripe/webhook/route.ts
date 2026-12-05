@@ -24,8 +24,8 @@ function eventSummary(event: Stripe.Event): Record<string, unknown> {
 
 async function updatePaymentState(client: PoolClient, providerPaymentId: string, incoming: PaymentState, failureCode?: string | null) {
   const current = await client.query<{ id: string; order_id: string; status: PaymentState }>(
-    "select id,order_id,status from payments where provider='stripe' and provider_payment_id=$1 for update",
-    [providerPaymentId],
+    "select id,order_id,status from payments where provider='stripe' and provider_payment_id=$1 and livemode=$2 for update",
+    [providerPaymentId, stripeLivemode()],
   );
   if (!current.rows[0]) throw new Error(`Payment ${providerPaymentId} is not known yet.`);
   const next = monotonicPaymentState(current.rows[0].status, incoming);
@@ -41,8 +41,9 @@ async function processCheckout(client: PoolClient, checkout: Stripe.Checkout.Ses
   const orderId = checkout.metadata?.order_id ?? checkout.client_reference_id;
   const paymentIntentId = objectId(checkout.payment_intent);
   if (!orderId) throw new Error("Checkout Session has no order reference.");
-  const order = await client.query<{ id: string; user_id: string; total_minor: number; currency: string }>("select id,user_id,total_minor,currency from orders where id=$1 for update", [orderId]);
+  const order = await client.query<{ id: string; user_id: string; total_minor: number; currency: string; livemode: boolean }>("select id,user_id,total_minor,currency,livemode from orders where id=$1 for update", [orderId]);
   if (!order.rows[0]) throw new Error(`Order ${orderId} does not exist.`);
+  if (checkout.livemode !== order.rows[0].livemode) throw new Error("Stripe checkout mode does not match the order mode.");
   if (checkout.metadata?.user_id && checkout.metadata.user_id !== order.rows[0].user_id) throw new Error("Stripe buyer does not match the server-side order owner.");
   if (checkout.amount_total !== null && checkout.amount_total !== order.rows[0].total_minor) throw new Error("Stripe amount does not match the server-side order total.");
   if (checkout.currency && checkout.currency.toUpperCase() !== order.rows[0].currency) throw new Error("Stripe currency does not match the server-side order currency.");
@@ -64,20 +65,20 @@ async function processCheckout(client: PoolClient, checkout: Stripe.Checkout.Ses
   const country = checkout.customer_details?.address?.country ?? null;
   const tax = checkout.total_details?.amount_tax ?? null;
   await client.query(
-    `insert into payments(order_id,provider,provider_payment_id,status,amount_minor,currency,provider_invoice_id,presentment_amount_minor,presentment_currency,tax_amount_minor,customer_country,paid_at)
-     values($1,'stripe',$2,$3::payment_status,$4,$5,$6,$7,$8,$9,$10,case when $3::text='succeeded' then now() else null end)
-     on conflict(provider,provider_payment_id) do update set
+    `insert into payments(order_id,provider,provider_payment_id,status,amount_minor,currency,provider_invoice_id,presentment_amount_minor,presentment_currency,tax_amount_minor,customer_country,paid_at,livemode)
+     values($1,'stripe',$2,$3::payment_status,$4,$5,$6,$7,$8,$9,$10,case when $3::text='succeeded' then now() else null end,$11)
+     on conflict(provider,livemode,provider_payment_id) do update set
        provider_invoice_id=coalesce(excluded.provider_invoice_id,payments.provider_invoice_id),
        presentment_amount_minor=coalesce(excluded.presentment_amount_minor,payments.presentment_amount_minor),
        presentment_currency=coalesce(excluded.presentment_currency,payments.presentment_currency),
        tax_amount_minor=coalesce(excluded.tax_amount_minor,payments.tax_amount_minor),
        customer_country=coalesce(excluded.customer_country,payments.customer_country),updated_at=now()`,
     [orderId, paymentIntentId, succeeded ? "succeeded" : "processing", order.rows[0].total_minor, order.rows[0].currency, invoiceId,
-      presentment?.presentment_amount ?? null, presentment?.presentment_currency?.toUpperCase() ?? null, tax, country],
+      presentment?.presentment_amount ?? null, presentment?.presentment_currency?.toUpperCase() ?? null, tax, country, checkout.livemode],
   );
   await updatePaymentState(client, paymentIntentId, succeeded ? "succeeded" : "processing");
   if (succeeded) {
-    const payment = await client.query<{ id: string }>("select id from payments where provider='stripe' and provider_payment_id=$1", [paymentIntentId]);
+    const payment = await client.query<{ id: string }>("select id from payments where provider='stripe' and provider_payment_id=$1 and livemode=$2", [paymentIntentId, checkout.livemode]);
     if (!payment.rows[0]) throw new Error(`Payment ${paymentIntentId} was not persisted.`);
     await grantOrderLicenses(client, orderId, payment.rows[0].id, providerEventId);
   }
@@ -91,18 +92,19 @@ async function processPaymentIntent(client: PoolClient, intent: Stripe.PaymentIn
   // Lock orders before payments in every payment flow. Checkout Session and
   // PaymentIntent events commonly arrive concurrently; a consistent lock
   // order prevents an order -> payment / payment -> order deadlock.
-  const order = await client.query<{ total_minor: number; currency: string }>("select total_minor,currency from orders where id=$1 for update", [orderId]);
+  const order = await client.query<{ total_minor: number; currency: string; livemode: boolean }>("select total_minor,currency,livemode from orders where id=$1 for update", [orderId]);
   if (!order.rows[0]) throw new Error(`Order ${orderId} does not exist.`);
+  if (intent.livemode !== order.rows[0].livemode) throw new Error("Stripe PaymentIntent mode does not match the order mode.");
   if (intent.amount !== order.rows[0].total_minor || intent.currency.toUpperCase() !== order.rows[0].currency) throw new Error("PaymentIntent does not match the order amount and currency.");
   let state: PaymentState = "processing";
   if (eventType === "payment_intent.succeeded") state = "succeeded";
   else if (eventType === "payment_intent.payment_failed") state = "failed";
   else if (eventType === "payment_intent.canceled") state = "cancelled";
   await client.query(
-    `insert into payments(order_id,provider,provider_payment_id,status,amount_minor,currency,failure_code,paid_at)
-     values($1,'stripe',$2,$3::payment_status,$4,$5,$6,case when $3::text='succeeded' then now() else null end)
-     on conflict(provider,provider_payment_id) do nothing`,
-    [orderId, intent.id, state, intent.amount, intent.currency.toUpperCase(), intent.last_payment_error?.code ?? null],
+    `insert into payments(order_id,provider,provider_payment_id,status,amount_minor,currency,failure_code,paid_at,livemode)
+     values($1,'stripe',$2,$3::payment_status,$4,$5,$6,case when $3::text='succeeded' then now() else null end,$7)
+     on conflict(provider,livemode,provider_payment_id) do nothing`,
+    [orderId, intent.id, state, intent.amount, intent.currency.toUpperCase(), intent.last_payment_error?.code ?? null, intent.livemode],
   );
   await updatePaymentState(client, intent.id, state, intent.last_payment_error?.code ?? null);
 }
@@ -112,17 +114,17 @@ async function updateChargeFinancials(client: PoolClient, charge: Stripe.Charge,
     `update payments set provider_charge_id=$1,provider_balance_transaction_id=coalesce($2,provider_balance_transaction_id),
        fee_minor=coalesce($3,fee_minor),net_minor=coalesce($4,net_minor),settlement_currency=coalesce($5,settlement_currency),
        exchange_rate=coalesce($6,exchange_rate),updated_at=now()
-      where provider='stripe' and provider_payment_id=$7`,
+      where provider='stripe' and provider_payment_id=$7 and livemode=$8`,
     [charge.id, balance?.id ?? null, balance?.fee ?? null, balance?.net ?? null, balance?.currency?.toUpperCase() ?? null,
-      balance?.exchange_rate?.toString() ?? null, paymentIntentId],
+      balance?.exchange_rate?.toString() ?? null, paymentIntentId, charge.livemode],
   );
 }
 
 async function lockOrderAndPaymentByProviderReference(client: PoolClient, paymentIntentId: string | null, chargeId: string | null) {
   const candidate = await client.query<{ id: string; order_id: string }>(
     `select id,order_id from payments
-      where provider='stripe' and (($1::text is not null and provider_payment_id=$1) or ($2::text is not null and provider_charge_id=$2))`,
-    [paymentIntentId, chargeId],
+      where provider='stripe' and livemode=$3 and (($1::text is not null and provider_payment_id=$1) or ($2::text is not null and provider_charge_id=$2))`,
+    [paymentIntentId, chargeId, stripeLivemode()],
   );
   if (!candidate.rows[0]) return null;
   await client.query("select id from orders where id=$1 for update", [candidate.rows[0].order_id]);
@@ -250,12 +252,12 @@ export async function POST(request: Request) {
       await client.query("begin");
       await client.query(
         `insert into payment_events(provider,provider_event_id,event_type,payload,event_created_at,livemode)
-         values('stripe',$1,$2,$3,to_timestamp($4),$5) on conflict(provider,provider_event_id) do nothing`,
+         values('stripe',$1,$2,$3,to_timestamp($4),$5) on conflict(provider,livemode,provider_event_id) do nothing`,
         [event.id, event.type, summary, event.created, event.livemode],
       );
       const claimed = await client.query<{ processed_at: Date | null }>(
-        "select processed_at from payment_events where provider='stripe' and provider_event_id=$1 for update",
-        [event.id],
+        "select processed_at from payment_events where provider='stripe' and provider_event_id=$1 and livemode=$2 for update",
+        [event.id, event.livemode],
       );
       if (claimed.rows[0]?.processed_at) {
         await client.query("commit");
@@ -267,8 +269,8 @@ export async function POST(request: Request) {
         [event.id, { type: event.type, attempt }],
       );
       await client.query(
-        "update payment_events set processed_at=now(),processing_error=null where provider='stripe' and provider_event_id=$1",
-        [event.id],
+        "update payment_events set processed_at=now(),processing_error=null where provider='stripe' and provider_event_id=$1 and livemode=$2",
+        [event.id, event.livemode],
       );
       await client.query("commit");
       return NextResponse.json({ received: true });
@@ -280,7 +282,7 @@ export async function POST(request: Request) {
       await pool.query(
         `insert into payment_events(provider,provider_event_id,event_type,payload,event_created_at,livemode,processing_error)
          values('stripe',$1,$2,$3,to_timestamp($4),$5,$6)
-         on conflict(provider,provider_event_id) do update set processing_error=excluded.processing_error
+         on conflict(provider,livemode,provider_event_id) do update set processing_error=excluded.processing_error
          where payment_events.processed_at is null`,
         [event.id, event.type, summary, event.created, event.livemode, message],
       );

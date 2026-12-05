@@ -26,6 +26,9 @@ if (process.env.DATABASE_URL) {
       `select
         (select count(*)::int from payment_events where processed_at is null) as unprocessed_events,
         (select count(*)::int from payment_events where livemode=true) as live_events,
+        (select count(*)::int from orders where livemode=true) as live_orders,
+        (select count(*)::int from payments where livemode=true) as live_payments,
+        (select count(*)::int from payments p join orders o on o.id=p.order_id where p.livemode<>o.livemode) as mode_mismatches,
         (select count(*)::int from disputes where status not in ('won','lost','warning_closed')) as open_disputes,
         (select count(*)::int from orders where license_review_required=true) as review_required,
         (select count(*)::int from orders o join payments p on p.order_id=o.id
@@ -42,6 +45,7 @@ if (process.env.DATABASE_URL) {
     check("no refund reviews", database.review_required === 0, `${database.review_required} order(s) require review.`);
     check("no missing grants", database.paid_without_grants === 0, `${database.paid_without_grants} eligible paid order(s) lack grants.`);
     check("grant provenance valid", database.invalid_provenance === 0, `${database.invalid_provenance} invalid grant provenance row(s).`);
+    check("payment modes consistent", database.mode_mismatches === 0, `${database.mode_mismatches} payment/order mode mismatch(es).`);
   } catch (error) {
     check("database readiness query", false, error instanceof Error ? error.message : "Database query failed.");
   } finally {

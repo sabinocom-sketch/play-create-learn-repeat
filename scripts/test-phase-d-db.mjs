@@ -12,7 +12,7 @@ try {
     `select table_name,column_name from information_schema.columns
       where table_schema='public' and (table_name,column_name) in
       (('orders','checkout_expires_at'),('payments','presentment_amount_minor'),('payments','provider_balance_transaction_id'),
-       ('payment_events','event_created_at'),('payment_events','livemode'),('refunds','provider_refund_id'),('disputes','provider_dispute_id'),
+       ('orders','livemode'),('payments','livemode'),('payment_events','event_created_at'),('payment_events','livemode'),('refunds','provider_refund_id'),('disputes','provider_dispute_id'),
        ('payments','provider_invoice_id'))`,
   );
   if (columns.rowCount !== 8) throw new Error("Phase D financial reconciliation columns are incomplete.");

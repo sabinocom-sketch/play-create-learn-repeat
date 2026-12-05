@@ -110,9 +110,9 @@ export async function POST(request: Request) {
       await client.query("update orders set status='pending_payment',updated_at=now() where id=$1 and status='failed'", [orderId]);
     } else {
       await client.query(
-        `insert into orders(id,order_number,user_id,status,currency,subtotal_minor,total_minor,provider,idempotency_key,license_grant_eligible)
-         values($1,$2,$3,'pending_payment','EUR',$4,$4,'stripe',$5,$6)`,
-        [orderId, orderNumber, session.user.id, total, idempotencyKey, licenseGrantEnabled()],
+        `insert into orders(id,order_number,user_id,status,currency,subtotal_minor,total_minor,provider,idempotency_key,license_grant_eligible,livemode)
+         values($1,$2,$3,'pending_payment','EUR',$4,$4,'stripe',$5,$6,$7)`,
+        [orderId, orderNumber, session.user.id, total, idempotencyKey, licenseGrantEnabled(), stripeLivemode()],
       );
       for (const row of ordered) {
         await client.query(

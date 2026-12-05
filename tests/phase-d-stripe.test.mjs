@@ -59,13 +59,16 @@ test("webhooks preserve Phase D reconciliation and delegate Phase E grants to th
   assert.match(route, /\$3::payment_status/);
   assert.match(route, /event\.livemode/);
   assert.match(route, /event\.livemode !== stripeLivemode\(\)/);
-  assert.match(route, /on conflict\(provider,provider_event_id\) do nothing/);
+  assert.match(route, /checkout\.livemode !== order\.rows\[0\]\.livemode/);
+  assert.match(route, /intent\.livemode !== order\.rows\[0\]\.livemode/);
+  assert.match(route, /on conflict\(provider,livemode,provider_payment_id\)/);
+  assert.match(route, /on conflict\(provider,livemode,provider_event_id\)/);
   assert.match(route, /partially_refunded/);
   assert.match(route, /refunds\.status in \('succeeded','failed','cancelled'\)/);
   assert.match(route, /balanceTransactions\.retrieve/);
   assert.match(route, /provider_invoice_id=coalesce\(excluded\.provider_invoice_id,payments\.provider_invoice_id\)/);
   assert.match(route, /processPaymentIntent\(client, intent, intent\.status/);
-  assert.match(route, /select total_minor,currency from orders where id=\$1 for update/);
+  assert.match(route, /select total_minor,currency,livemode from orders where id=\$1 for update/);
   assert.match(route, /when \$1::text='succeeded' then null when \$1::text='failed'/);
   for (const event of ["charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed"]) assert.match(route, new RegExp(event.replaceAll(".", "\\.")));
   assert.match(route, /insert into disputes/);
