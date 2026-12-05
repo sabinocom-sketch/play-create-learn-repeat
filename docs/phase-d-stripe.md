@@ -13,8 +13,8 @@
 
 Definir no ambiente local de teste:
 
-- `STRIPE_API_KEY`: preferencialmente uma chave restrita `rk_test_` com o mínimo de permissões; `sk_test_` é aceite apenas como fallback de migração.
-- `STRIPE_WEBHOOK_SECRET`: segredo do endpoint local criado por `stripe listen`.
+- `STRIPE_TEST_API_KEY`: preferencialmente uma chave restrita `rk_test_` com o mínimo de permissões; durante a migração, `STRIPE_API_KEY` e `STRIPE_SECRET_KEY` continuam aceites apenas no modo sandbox.
+- `STRIPE_TEST_WEBHOOK_SECRET`: segredo do endpoint local criado por `stripe listen`; `STRIPE_WEBHOOK_SECRET` continua aceite como fallback sandbox.
 - `STRIPE_TEST_CHECKOUT_ENABLED`: `true` apenas durante os testes autorizados.
 - `STRIPE_TEST_ALLOWED_EMAILS`: lista separada por vírgulas das contas de teste.
 - `STRIPE_AUTOMATIC_TAX_ENABLED`: ativar apenas depois de configurar as origens/registos no Stripe Tax.
@@ -23,11 +23,13 @@ Definir no ambiente local de teste:
 
 Preparação do ambiente live, sem o ativar antecipadamente:
 
-- usar uma chave restrita `rk_live_` (ou `sk_live_` apenas como fallback) com as permissões mínimas necessárias;
-- criar um endpoint webhook live separado e guardar o respetivo `whsec_...` em `STRIPE_WEBHOOK_SECRET`;
+- guardar uma chave restrita `rk_live_` (ou `sk_live_` apenas como fallback) em `STRIPE_LIVE_API_KEY`, com as permissões mínimas necessárias;
+- criar um endpoint webhook live separado e guardar o respetivo `whsec_...` em `STRIPE_LIVE_WEBHOOK_SECRET`;
 - confirmar que `BETTER_AUTH_URL` é o domínio público HTTPS;
 - manter `STRIPE_LIVE_PAYMENTS_ENABLED=false` até à janela de lançamento;
 - manter `STRIPE_AUTOMATIC_TAX_ENABLED=false` e `STRIPE_INVOICE_CREATION_ENABLED=false` quando esses produtos opcionais da Stripe não forem utilizados.
+
+Executar `npm run launch:preflight` no Render Shell antes de ativar o interruptor. O comando é somente de leitura, não imprime segredos e falha se encontrar configuração live incompleta, eventos por processar, disputas abertas, revisões de reembolso, pagamentos elegíveis sem grants ou proveniência inválida.
 
 Quando o interruptor live estiver ativo, uma chave de teste, uma sessão sandbox ou um webhook de teste são rejeitados. Quando estiver inativo, acontece o inverso. Encomendas live ficam automaticamente elegíveis para atribuição de licenças; a variável `STRIPE_TEST_LICENSE_GRANT_ENABLED` continua exclusiva do sandbox.
 

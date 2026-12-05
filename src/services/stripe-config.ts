@@ -19,8 +19,10 @@ export function checkoutAccessFor(email: string): CheckoutAccess {
 }
 
 export function getStripe(): Stripe {
-  const key = (process.env.STRIPE_API_KEY ?? process.env.STRIPE_SECRET_KEY)?.trim();
-  if (!key) throw new Error("STRIPE_API_KEY is required for Stripe operations.");
+  const key = (stripeLivemode()
+    ? process.env.STRIPE_LIVE_API_KEY
+    : process.env.STRIPE_TEST_API_KEY ?? process.env.STRIPE_API_KEY ?? process.env.STRIPE_SECRET_KEY)?.trim();
+  if (!key) throw new Error(`${stripeLivemode() ? "STRIPE_LIVE_API_KEY" : "STRIPE_TEST_API_KEY"} is required for Stripe operations.`);
   const expectedPrefixes = stripeLivemode() ? ["rk_live_", "sk_live_"] : ["rk_test_", "sk_test_"];
   if (!expectedPrefixes.some((prefix) => key.startsWith(prefix))) {
     throw new Error(`Stripe ${stripeLivemode() ? "Live Mode" : "Test Mode"} requires a matching restricted or secret key.`);
@@ -30,7 +32,9 @@ export function getStripe(): Stripe {
 }
 
 export function requireWebhookSecret(): string {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+  const secret = (stripeLivemode()
+    ? process.env.STRIPE_LIVE_WEBHOOK_SECRET
+    : process.env.STRIPE_TEST_WEBHOOK_SECRET ?? process.env.STRIPE_WEBHOOK_SECRET)?.trim();
   if (!secret?.startsWith("whsec_")) throw new Error("A Stripe webhook signing secret is required.");
   return secret;
 }

@@ -23,6 +23,7 @@
     "test:phase-e-recovery": "node scripts/test-phase-e-recovery.mjs",
     "reconcile:entitlements": "node scripts/reconcile-entitlements.mjs",
     "refund:allocate": "node scripts/apply-partial-refund.mjs",
+    "launch:preflight": "node scripts/launch-preflight.mjs",
     "stripe:listen": "node scripts/stripe-listen.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/db/migrate.mjs",

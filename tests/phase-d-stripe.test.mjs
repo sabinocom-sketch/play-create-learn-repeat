@@ -13,7 +13,19 @@ test("Stripe mode is explicit and sandbox checkout remains allow-listed", async 
   assert.match(config, /2026-11-18\.endive/);
   assert.match(config, /STRIPE_TEST_CHECKOUT_ENABLED/);
   assert.match(config, /STRIPE_TEST_ALLOWED_EMAILS/);
+  assert.match(config, /STRIPE_LIVE_API_KEY/);
+  assert.match(config, /STRIPE_LIVE_WEBHOOK_SECRET/);
   assert.match(config, /stripeLivemode/);
+});
+
+test("commercial preflight is read-only and checks launch invariants", async () => {
+  const preflight = await read("../scripts/launch-preflight.mjs");
+  assert.match(preflight, /STRIPE_LIVE_API_KEY/);
+  assert.match(preflight, /STRIPE_LIVE_WEBHOOK_SECRET/);
+  assert.match(preflight, /processed_at is null/);
+  assert.match(preflight, /license_review_required=true/);
+  assert.match(preflight, /paid_without_grants/);
+  assert.doesNotMatch(preflight, /insert into|update |delete from/i);
 });
 
 test("the server owns the approved cart, prices and idempotency boundary", async () => {
